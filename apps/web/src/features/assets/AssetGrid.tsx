@@ -41,7 +41,7 @@ function AssetRow({ asset, active, onCopy, onSelect }: { asset: Asset; active: b
 
 // handleRowKeydown 让列表行支持键盘 Enter 和空格选中。
 function handleRowKeydown(event: React.KeyboardEvent<HTMLDivElement>, assetId: string, onSelect: (assetId: string) => void): void {
-  if (event.key === 'Enter' || event.key === ' ') {
+  if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
     onSelect(assetId);
   }

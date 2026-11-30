@@ -51,6 +51,33 @@ test('文件筛选可预览纯文本并下载原件', async ({ page }) => {
   expect(await download.failure()).toBeNull();
 });
 
+// 行自身响应选中按键，行内复制按钮和下载链接保留各自的键盘操作。
+test('键盘可独立选中、复制和下载共享项', async ({ page }) => {
+  await installClipboardMock(page);
+  await page.goto('/');
+  const note = page.getByRole('button', { name: /欢迎便签/ });
+  const file = page.getByRole('button', { name: /交接说明/ });
+  await file.focus();
+  await page.keyboard.press('Space');
+  await expect(file).toHaveAttribute('data-active', 'true');
+  const copy = note.getByRole('button', { name: '复制', exact: true });
+  for (const key of ['Enter', 'Space']) {
+    await expect(page.getByRole('status')).toBeHidden();
+    await copy.focus();
+    await page.keyboard.press(key);
+    await expect(page.getByRole('status')).toContainText('文字已复制');
+    await expect(file).toHaveAttribute('data-active', 'true');
+  }
+  await note.focus();
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveAttribute('data-active', 'true');
+  await file.getByRole('link', { name: '下载' }).focus();
+  const download = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  expect((await download).suggestedFilename()).toBe('交接说明.txt');
+  await expect(note).toHaveAttribute('data-active', 'true');
+});
+
 // 桌面端覆盖便签复制按钮与顶部提示。
 test('桌面端文字资产支持复制并显示顶部提示', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
