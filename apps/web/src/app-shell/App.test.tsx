@@ -1,5 +1,5 @@
 // 主页面测试文件用于验证备忘录式工作区、管理员编辑和列表详情同步，避免首页关键交互回归。
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -87,6 +87,23 @@ async function TestWorkspaceLayout() {
 }
 
 test('顶部操作区与工作区布局可用', TestWorkspaceLayout);
+
+// 验证迟到的图片响应不会覆盖文件筛选及其详情。
+test('快速切换筛选时仅采用当前列表响应', async () => {
+  const mock = stubFetch(baseAssets);
+  renderApp();
+  await screen.findByRole('button', { name: /会议纪要/ });
+  let resolveImage!: (response: Response) => void;
+  const slowImage = new Promise<Response>(resolve => { resolveImage = resolve; });
+  mock.mockImplementationOnce(() => slowImage);
+  fireEvent.click(screen.getByRole('tab', { name: '图片' }));
+  fireEvent.click(screen.getByRole('tab', { name: '文件' }));
+  await screen.findByRole('button', { name: /设计说明.pdf/ });
+  await act(async () => { resolveImage(jsonResponse({ items: [baseAssets[1]] })); });
+  expect(screen.getByRole('tab', { name: '文件' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('button', { name: /客厅照片/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /设计说明.pdf/ })).toBeVisible();
+});
 
 // TestSnippetEditFlow 验证管理员可编辑便签标题和正文并同步更新列表与详情。
 async function TestSnippetEditFlow() {

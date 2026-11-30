@@ -1,5 +1,5 @@
 // 资产工作区状态文件用于管理列表加载、上传、筛选、选中与管理态交互，解决页面状态分散的问题。
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Asset, AssetKind, UpdateAssetInput } from '../../api/types';
 import { createSnippet, deleteAsset, fetchAssets, unlockAdmin, updateAsset, uploadFile } from '../../api/client';
 import { copyText } from '../../shared/lib/clipboard';
@@ -22,16 +22,40 @@ interface WorkspaceState {
 export function useAssetWorkspace() {
   const [state, setState] = useState<WorkspaceState>(createInitialState);
 
+  const activeFilter = useRef<AssetFilter>('all');
+  const latestRequest = useRef(0);
+
+  // refresh 只采用当前请求的结果，并在可见列表中解析选中项。
+  const refresh = useCallback(async (preferredId?: string): Promise<void> => {
+    const requestId = ++latestRequest.current;
+    setState(current => ({ ...current, loading: true }));
+    try {
+      const items = await fetchAssets(activeFilter.current);
+      if (requestId !== latestRequest.current) return;
+      setState(current => ({
+        ...current, items, loading: false,
+        selectedId: keepSelection(preferredId && items.some(item => item.id === preferredId) ? preferredId : current.selectedId, items),
+      }));
+    } catch (error) {
+      if (requestId !== latestRequest.current) return;
+      setState(current => ({ ...current, loading: false, message: getErrorMessage(error) }));
+    }
+  }, []);
+
   useEffect(() => {
-    void refresh(state.filter);
-  }, [state.filter]);
+    void refresh();
+    return () => { latestRequest.current++; };
+  }, [refresh]);
 
   const selectedAsset = useMemo(() => state.items.find((item) => item.id === state.selectedId) ?? null, [state.items, state.selectedId]);
 
   // setFilter 切换当前资产过滤维度。
   const setFilter = useCallback((filter: AssetFilter) => {
-    setState((current) => ({ ...current, filter }));
-  }, []);
+    if (filter === activeFilter.current) return;
+    activeFilter.current = filter;
+    setState(current => ({ ...current, filter, items: [], selectedId: null }));
+    void refresh();
+  }, [refresh]);
 
   // selectAsset 记录当前详情面板选中的资产。
   const selectAsset = useCallback((assetId: string | null) => {
@@ -47,10 +71,9 @@ export function useAssetWorkspace() {
   const submitSnippet = useCallback(async (title: string, content: string) => {
     await runBusyAction('文字已共享到局域网。', async () => {
       const asset = await createSnippet({ title, content });
-      await refresh(state.filter);
-      setState((current) => ({ ...current, selectedId: asset.id }));
+      await refresh(asset.id);
     });
-  }, [state.filter]);
+  }, [refresh]);
 
   // submitFiles 上传文件集合并刷新当前列表。
   const submitFiles = useCallback(async (files: FileList | File[]) => {
@@ -72,9 +95,9 @@ export function useAssetWorkspace() {
           return { ...current, items, selectedId: keepSelection(current.selectedId, items) };
         });
       }
-      await refresh(state.filter);
+      await refresh();
     });
-  }, [state.filter]);
+  }, [refresh]);
 
   // unlock 进入管理态以允许删除资产。
   const unlock = useCallback(async (password: string) => {
@@ -88,15 +111,15 @@ export function useAssetWorkspace() {
   const remove = useCallback(async (assetId: string) => {
     await runBusyAction('共享项已移除。', async () => {
       await deleteAsset(assetId);
-      await refresh(state.filter);
+      await refresh();
     });
-  }, [state.filter]);
+  }, [refresh]);
 
   // saveAsset 更新当前共享项的标题或便签正文，并同步回列表与详情区。
   const saveAsset = useCallback(async (assetId: string, input: UpdateAssetInput) => {
     return runBusyAction('共享项已更新。', async () => {
       const asset = await updateAsset(assetId, input);
-      setState((current) => ({ ...current, items: replaceAsset(current.items, asset), selectedId: asset.id }));
+      setState((current) => ({ ...current, items: replaceAsset(current.items, asset) }));
       return asset;
     });
   }, []);
@@ -113,17 +136,6 @@ export function useAssetWorkspace() {
   }, []);
 
   return { ...state, selectedAsset, copyAsset, dismissNotice, saveAsset, setFilter, selectAsset, submitSnippet, submitFiles, unlock, remove };
-
-  // refresh 重新加载资产列表并保持当前选中状态尽量稳定。
-  async function refresh(filter: AssetFilter) {
-    setState((current) => ({ ...current, loading: true }));
-    try {
-      const items = await fetchAssets(filter);
-      setState((current) => ({ ...current, items, loading: false, selectedId: keepSelection(current.selectedId, items) }));
-    } catch (error) {
-      setState((current) => ({ ...current, loading: false, message: getErrorMessage(error) }));
-    }
-  }
 
   // runBusyAction 统一处理忙碌状态、成功提示与失败提示。
   async function runBusyAction<T>(successMessage: string, action: () => Promise<T>): Promise<T> {
