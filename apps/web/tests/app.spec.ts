@@ -135,6 +135,30 @@ test('桌面端快捷新建弹窗可拖拽上传文件', async ({ page }, testIn
   await expect(dialog).toBeHidden();
 });
 
+// 第二项被拒绝时，展示第一项并说明剩余文件尚未尝试。
+test('批量上传中途失败保留已上传结果', async ({ page }) => {
+  let sent = 0;
+  await page.route('**/api/v1/assets/files', async route => {
+    sent++;
+    if (sent === 1) return route.fallback();
+    return route.fulfill(json({ message: '存储暂不可用' }, 503));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开快捷新建' }).click();
+  await page.getByTestId('quick-create-file-input').setInputFiles(
+    ['first.txt', 'second.txt', 'third.txt'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) }))
+  );
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('已确认上传 1/3 项');
+  await expect(alert).toContainText('second.txt');
+  await expect(alert).toContainText('存储暂不可用');
+  await expect(alert).toContainText('1 项尚未尝试');
+  await expect(page.getByRole('dialog', { name: '快捷新建' })).toBeVisible();
+  await page.getByRole('button', { name: '关闭弹窗' }).click();
+  await expect(page.getByRole('button', { name: /first\.txt/ })).toBeVisible();
+  expect(sent).toBe(2);
+});
+
 // 桌面端覆盖上传超限时的错误提示和弹窗保留行为。
 test('桌面端快捷新建上传超限会显示提示', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');

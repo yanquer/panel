@@ -56,8 +56,21 @@ export function useAssetWorkspace() {
   const submitFiles = useCallback(async (files: FileList | File[]) => {
     const entries = Array.from(files);
     await runBusyAction(`已加入 ${entries.length} 个共享项。`, async () => {
-      for (const file of entries) {
-        await uploadFile(file);
+      for (const [index, file] of entries.entries()) {
+        let asset: Asset;
+        try {
+          asset = await uploadFile(file);
+        } catch (error) {
+          if (entries.length === 1) throw error;
+          const remaining = entries.length - index - 1;
+          const message = `已确认上传 ${index}/${entries.length} 项。“${file.name}”未收到成功响应：${getErrorMessage(error)}（${remaining} 项尚未尝试）`;
+          throw Object.assign(new Error(message), { cause: error });
+        }
+        setState((current) => {
+          if (current.filter !== 'all' && current.filter !== asset.kind) return current;
+          const items = [asset, ...current.items.filter(item => item.id !== asset.id)];
+          return { ...current, items, selectedId: keepSelection(current.selectedId, items) };
+        });
       }
       await refresh(state.filter);
     });
