@@ -8,9 +8,9 @@ export default mergeConfig(appConfig, defineConfig({
     name: 'panel-test-file-response',
     // 只输出固定的本机测试数据，其他未拦截的 API 请求直接返回 404。
     configureServer(server: ViteDevServer): void {
-      server.middlewares.use('/api/v1', (request, response) => {
-        const download = request.url === '/assets/seed-text/content';
-        if (request.method !== 'GET' || (!download && request.url !== '/assets/seed-text/preview')) {
+      server.middlewares.use('/api', (request, response) => {
+        const download = request.url === '/v1/assets/seed-text/content';
+        if (request.method !== 'GET' || (!download && request.url !== '/v1/assets/seed-text/preview')) {
           response.writeHead(404).end();
           return;
         }

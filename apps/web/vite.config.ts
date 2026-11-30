@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 // default 导出统一的前端构建与测试配置。
 export default defineConfig({
   plugins: [react()],
+  server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
   test: {
     environment: 'jsdom',
     globals: true,

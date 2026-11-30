@@ -19,6 +19,8 @@ pnpm install
 pnpm --dir apps/web dev
 ```
 
+前端开发服务器将同源 `/api` 请求转发到 `127.0.0.1:8080`。先启动本机 Go 服务，再打开前端地址。需要单独验证代理时，释放 8080 端口后，在 `apps/web` 下运行 `node --test tests/dev-proxy.mjs`。
+
 ## 测试
 ```bash
 cd apps/api && go test ./...

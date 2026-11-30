@@ -28,6 +28,7 @@
 ## 本地开发
 - 后端：`cd apps/api && go run ./cmd/server`
 - 前端：`pnpm install && pnpm --dir apps/web dev`
+- 开发时 Vite 把 `/api` 请求转发至本机的 Go 服务（`127.0.0.1:8080`）
 - 后端测试：`cd apps/api && go test ./...`
 - 前端测试：`pnpm --dir apps/web test`
 
