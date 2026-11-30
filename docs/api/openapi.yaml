@@ -127,7 +127,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Asset'
         '400':
-          description: 请求体非法，或为非便签资产传入正文内容
+          description: 请求体非法（含 title 缺失或为 null），或为非便签资产传入正文内容
         '401':
           description: 未进入管理态
         '404':

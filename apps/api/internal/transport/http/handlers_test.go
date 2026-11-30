@@ -70,6 +70,40 @@ func TestUpdateAsset(t *testing.T) {
 	}
 }
 
+// TestUpdateRequiresTitle 验证缺少标题的编辑不会修改记录，并保留显式空标题的默认名行为。
+func TestUpdateRequiresTitle(t *testing.T) {
+	router := newTestRouter(t)
+	path := "/api/v1/assets/" + createSnippetThroughAPI(t, router)
+	cookie := unlockCookie(t, router)
+	for _, tc := range []struct {
+		body  string
+		code  int
+		title string
+	}{
+		{`{"content":"replacement"}`, 400, "便签"},
+		{`{"title":null}`, 400, "便签"},
+		{`{}`, 400, "便签"},
+		{`{"title":""}`, 200, "新便签"},
+	} {
+		req := httptest.NewRequest(stdhttp.MethodPatch, path, bytes.NewBufferString(tc.body))
+		req.AddCookie(cookie)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != tc.code {
+			t.Errorf("PATCH %s: got %d, want %d", tc.body, res.Code, tc.code)
+		}
+		get := httptest.NewRecorder()
+		router.ServeHTTP(get, httptest.NewRequest(stdhttp.MethodGet, path, nil))
+		var asset domain.Asset
+		if err := json.Unmarshal(get.Body.Bytes(), &asset); err != nil {
+			t.Fatal(err)
+		}
+		if asset.Title != tc.title || asset.TextContent != "hello" {
+			t.Fatalf("after PATCH %s: title=%q, content=%q", tc.body, asset.Title, asset.TextContent)
+		}
+	}
+}
+
 // TestUpdateAssetErrors 验证编辑接口的非法输入和不存在资源会返回正确状态。
 func TestUpdateAssetErrors(t *testing.T) {
 	router := newTestRouter(t)

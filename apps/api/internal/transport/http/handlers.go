@@ -32,7 +32,7 @@ type snippetRequest struct {
 }
 
 type updateAssetRequest struct {
-	Title   string  `json:"title"`
+	Title   *string `json:"title"`
 	Content *string `json:"content,omitempty"`
 }
 
@@ -138,11 +138,11 @@ func (h Handler) UpdateAsset(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	request := updateAssetRequest{}
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Title == nil {
 		writeError(w, domain.ErrInvalidInput)
 		return
 	}
-	asset, err := h.assets.Update(r.Context(), service.UpdateAssetInput{ID: r.PathValue("id"), Title: request.Title, Content: request.Content})
+	asset, err := h.assets.Update(r.Context(), service.UpdateAssetInput{ID: r.PathValue("id"), Title: *request.Title, Content: request.Content})
 	if err != nil {
 		writeError(w, err)
 		return
