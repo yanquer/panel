@@ -105,6 +105,38 @@ test('快速切换筛选时仅采用当前列表响应', async () => {
   expect(screen.getByRole('button', { name: /设计说明.pdf/ })).toBeVisible();
 });
 
+// 读取失败和无效列表均可重试，只有有效空结果才显示空状态。
+test('列表读取失败可重试，成功后显示真实空列表', async () => {
+  const mock = stubFetch([]);
+  mock.mockResolvedValueOnce(jsonResponse({ message: '存储离线' }, 503));
+  mock.mockResolvedValueOnce(jsonResponse({}));
+  renderApp();
+  await screen.findByText(/共享流刷新失败.*存储离线/);
+  expect(screen.queryByText('还没有共享内容')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重新加载共享流' }));
+  await screen.findByText(/共享流刷新失败.*响应格式/);
+  fireEvent.click(screen.getByRole('button', { name: '重新加载共享流' }));
+  expect(await screen.findByText('还没有共享内容')).toBeVisible();
+});
+
+// 删除成功后刷新失败时，不恢复已删除项，也不重新提交删除。
+test('删除已确认而刷新失败时只重试读取', async () => {
+  const user = userEvent.setup();
+  const mock = stubFetch(baseAssets);
+  renderApp();
+  await screen.findByRole('button', { name: /会议纪要/ });
+  await unlockAdmin(user);
+  mock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+  mock.mockResolvedValueOnce(jsonResponse({ message: '列表离线' }, 503));
+  fireEvent.click(screen.getByRole('button', { name: '删除', exact: true }));
+  await screen.findByText(/共享流刷新失败.*列表离线/);
+  expect(screen.queryByRole('button', { name: /会议纪要/ })).not.toBeInTheDocument();
+  mock.mockResolvedValueOnce(jsonResponse({ items: baseAssets.slice(1) }));
+  fireEvent.click(screen.getByRole('button', { name: '重新加载共享流' }));
+  await waitFor(() => expect(screen.queryByText(/列表离线/)).not.toBeInTheDocument());
+  expect(mock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+});
+
 // TestSnippetEditFlow 验证管理员可编辑便签标题和正文并同步更新列表与详情。
 async function TestSnippetEditFlow() {
   const user = userEvent.setup();

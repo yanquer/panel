@@ -95,8 +95,13 @@ export function App(): JSX.Element {
               </div>
               <SegmentedControl ariaLabel="资产过滤" value={workspace.filter} options={filterOptions} onChange={workspace.setFilter} />
             </div>
-            <p className="notes-list__status muted">{listStatus}</p>
-            {workspace.items.length === 0 && !workspace.loading ? <EmptyState /> : <AssetGrid items={workspace.items} selectedId={workspace.selectedId} onCopy={workspace.copyAsset} onSelect={workspace.selectAsset} />}
+            {workspace.listError ? (
+              <div className="notes-list__status">
+                <p role="alert">共享流刷新失败。{workspace.listError}</p>
+                <button className="button" type="button" onClick={() => void workspace.refresh()}>重新加载共享流</button>
+              </div>
+            ) : <p className="notes-list__status muted">{listStatus}</p>}
+            {workspace.items.length === 0 && !workspace.loading && !workspace.listError ? <EmptyState /> : <AssetGrid items={workspace.items} selectedId={workspace.selectedId} onCopy={workspace.copyAsset} onSelect={workspace.selectAsset} />}
           </section>
           <AssetDetailPanel asset={workspace.selectedAsset} busy={workspace.busy} adminUnlocked={workspace.adminUnlocked} onCopy={workspace.copyAsset} onDelete={workspace.remove} onSave={workspace.saveAsset} />
         </main>

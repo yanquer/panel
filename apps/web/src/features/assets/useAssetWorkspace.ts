@@ -10,6 +10,7 @@ export type AssetFilter = AssetKind | 'all';
 interface WorkspaceState {
   items: Asset[];
   loading: boolean;
+  listError: string | null;
   busy: boolean;
   filter: AssetFilter;
   selectedId: string | null;
@@ -26,19 +27,19 @@ export function useAssetWorkspace() {
   const latestRequest = useRef(0);
 
   // refresh 只采用当前请求的结果，并在可见列表中解析选中项。
-  const refresh = useCallback(async (preferredId?: string): Promise<void> => {
+  const refresh = useCallback(async (): Promise<void> => {
     const requestId = ++latestRequest.current;
-    setState(current => ({ ...current, loading: true }));
+    setState(current => ({ ...current, loading: true, listError: null }));
     try {
       const items = await fetchAssets(activeFilter.current);
       if (requestId !== latestRequest.current) return;
       setState(current => ({
         ...current, items, loading: false,
-        selectedId: keepSelection(preferredId && items.some(item => item.id === preferredId) ? preferredId : current.selectedId, items),
+        selectedId: keepSelection(current.selectedId, items),
       }));
     } catch (error) {
       if (requestId !== latestRequest.current) return;
-      setState(current => ({ ...current, loading: false, message: getErrorMessage(error) }));
+      setState(current => ({ ...current, loading: false, listError: getErrorMessage(error) }));
     }
   }, []);
 
@@ -71,7 +72,8 @@ export function useAssetWorkspace() {
   const submitSnippet = useCallback(async (title: string, content: string) => {
     await runBusyAction('文字已共享到局域网。', async () => {
       const asset = await createSnippet({ title, content });
-      await refresh(asset.id);
+      setState(current => addCreatedAsset(current, asset, true));
+      await refresh();
     });
   }, [refresh]);
 
@@ -89,11 +91,7 @@ export function useAssetWorkspace() {
           const message = `已确认上传 ${index}/${entries.length} 项。“${file.name}”未收到成功响应：${getErrorMessage(error)}（${remaining} 项尚未尝试）`;
           throw Object.assign(new Error(message), { cause: error });
         }
-        setState((current) => {
-          if (current.filter !== 'all' && current.filter !== asset.kind) return current;
-          const items = [asset, ...current.items.filter(item => item.id !== asset.id)];
-          return { ...current, items, selectedId: keepSelection(current.selectedId, items) };
-        });
+        setState(current => addCreatedAsset(current, asset, false));
       }
       await refresh();
     });
@@ -111,6 +109,10 @@ export function useAssetWorkspace() {
   const remove = useCallback(async (assetId: string) => {
     await runBusyAction('共享项已移除。', async () => {
       await deleteAsset(assetId);
+      setState(current => {
+        const items = current.items.filter(item => item.id !== assetId);
+        return { ...current, items, selectedId: keepSelection(current.selectedId, items) };
+      });
       await refresh();
     });
   }, [refresh]);
@@ -135,7 +137,7 @@ export function useAssetWorkspace() {
     }
   }, []);
 
-  return { ...state, selectedAsset, copyAsset, dismissNotice, saveAsset, setFilter, selectAsset, submitSnippet, submitFiles, unlock, remove };
+  return { ...state, selectedAsset, refresh, copyAsset, dismissNotice, saveAsset, setFilter, selectAsset, submitSnippet, submitFiles, unlock, remove };
 
   // runBusyAction 统一处理忙碌状态、成功提示与失败提示。
   async function runBusyAction<T>(successMessage: string, action: () => Promise<T>): Promise<T> {
@@ -162,13 +164,21 @@ function createInitialState(): WorkspaceState {
   return {
     items: [],
     loading: true,
+    listError: null,
     busy: false,
     filter: 'all',
     selectedId: null,
-    message: '局域网就绪，拖入内容即可共享。',
+    message: '可通过“快捷新建”发布共享内容。',
     adminUnlocked: false,
     notice: null,
   };
+}
+
+// addCreatedAsset 先展示写入接口已确认的结果，后续刷新失败时仍可查看。
+function addCreatedAsset(current: WorkspaceState, asset: Asset, select: boolean): WorkspaceState {
+  if (current.filter !== 'all' && current.filter !== asset.kind) return current;
+  const items = [asset, ...current.items.filter(item => item.id !== asset.id)];
+  return { ...current, items, selectedId: select ? asset.id : keepSelection(current.selectedId, items) };
 }
 
 // keepSelection 在刷新列表后尽量保留原有选中状态。
@@ -181,7 +191,7 @@ function keepSelection(selectedId: string | null, items: Asset[]): string | null
 
 // getErrorMessage 把未知异常统一转换为可读提示语。
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : '操作失败，请稍后再试';
+  return error instanceof Error && error.message.trim() ? error.message : '操作失败，请稍后再试';
 }
 
 // getAssetCopyText 读取文字资产的复制内容并在空文本时回退标题。

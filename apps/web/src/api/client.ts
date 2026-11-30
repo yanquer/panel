@@ -20,6 +20,7 @@ export class ApiError extends Error {
 export async function fetchAssets(kind: AssetKind | 'all'): Promise<Asset[]> {
   const suffix = kind === 'all' ? '' : `?kind=${kind}`;
   const payload = await request<AssetListResponse>(`/assets${suffix}`);
+  if (!Array.isArray(payload?.items)) throw new Error('列表响应格式无效。');
   return payload.items;
 }
 
