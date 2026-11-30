@@ -129,7 +129,7 @@ test('删除已确认而刷新失败时只重试读取', async () => {
   await unlockAdmin(user);
   mock.mockResolvedValueOnce(jsonResponse({ ok: true }));
   mock.mockResolvedValueOnce(jsonResponse({ message: '列表离线' }, 503));
-  fireEvent.click(screen.getByRole('button', { name: '删除', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '删除' }));
   await screen.findByText(/共享流刷新失败.*列表离线/);
   expect(screen.queryByRole('button', { name: /会议纪要/ })).not.toBeInTheDocument();
   mock.mockResolvedValueOnce(jsonResponse({ items: baseAssets.slice(1) }));
@@ -146,7 +146,7 @@ test.each([401, 500])('删除请求返回 %i 时按服务端结果保留记录�
   await screen.findByRole('button', { name: /会议纪要/ });
   await unlockAdmin(user);
   mock.mockResolvedValueOnce(jsonResponse({ message: '删除未完成' }, status));
-  fireEvent.click(screen.getByRole('button', { name: '删除', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '删除' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(status === 401 ? '重新解锁' : '删除未完成');
   expect(screen.getByRole('button', { name: /会议纪要/ })).toBeVisible();
   expect(screen.getByRole('button', { name: status === 401 ? '打开管理面板' : '查看管理状态' })).toBeVisible();
