@@ -16,6 +16,10 @@ docker compose up --build
 
 API 镜像按 Docker 构建目标生成可执行文件，导出前校验目标架构。已验证 `linux/amd64` 和 `linux/arm64`。
 
+### 已知冷启动阻塞（2026-11-30）
+
+本次验证环境没有缓存 `minio/minio:RELEASE.2025-02-18T16-25-55Z`，拉取时仓库返回 `pull access denied`。在能取得该镜像之前，此环境无法完成默认四服务的首次启动。正式 Compose 保留上述镜像来源。对象存储回归使用独立测试实例，核对的 MinIO 源码提交为 `90f5e1e5f62cbc47be6d0a3ca0634bfd84c2248c`。
+
 ## Go 依赖下载镜像
 - `api` 镜像构建默认使用两个 Go 模块镜像，并按优先顺序回退：
   - `GO_PROXY_PRIMARY=https://goproxy.cn`
