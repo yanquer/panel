@@ -71,6 +71,26 @@ async function TestAppThemeToggle() {
 
 test('主题切换可用', TestAppThemeToggle);
 
+// 浏览器拒绝读取或写入主题偏好时，共享首页与本页主题切换仍可用。
+test('主题存储被禁用时可继续共享和切换主题', async () => {
+  const denied = new DOMException('storage disabled', 'SecurityError');
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw denied; });
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw denied; });
+  try {
+    const user = userEvent.setup();
+    stubFetch(baseAssets);
+    renderApp();
+    await screen.findByRole('button', { name: /会议纪要/ });
+    await user.click(screen.getByRole('button', { name: '切换到深色主题' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await openQuickCreate(user);
+    expect(screen.getByRole('dialog', { name: '快捷新建' })).toBeVisible();
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+  }
+});
+
 // TestWorkspaceLayout 验证顶部操作、共享列表过滤和内容画布语义都存在。
 async function TestWorkspaceLayout() {
   const user = userEvent.setup();

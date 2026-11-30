@@ -17,7 +17,11 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode;
-    window.localStorage.setItem('lan-share-theme', mode);
+    try {
+      window.localStorage.setItem('lan-share-theme', mode);
+    } catch {
+      // 浏览器禁用存储或配额耗尽时，本页继续使用 React 中的主题状态。
+    }
   }, [mode]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -34,8 +38,11 @@ export function useTheme(): ThemeContextValue {
 
 // readThemeMode 读取本地缓存主题并在缺失时回退到浅色。
 function readThemeMode(): ThemeMode {
-  const saved = window.localStorage.getItem('lan-share-theme');
-  return saved === 'dark' ? 'dark' : 'light';
+  try {
+    return window.localStorage.getItem('lan-share-theme') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
 }
 
 // nextTheme 计算下一个主题模式。
