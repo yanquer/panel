@@ -70,6 +70,44 @@ func TestUpdateAsset(t *testing.T) {
 	}
 }
 
+// TestSnippetPreservesWhitespace 验证创建和编辑保留原文，纯空白正文仍被拒绝。
+func TestSnippetPreservesWhitespace(t *testing.T) {
+	router := newTestRouter(t)
+	path := "/api/v1/assets/snippets"
+	method := stdhttp.MethodPost
+	cookie := unlockCookie(t, router)
+	for _, content := range []string{"  初稿\n", "\t第二稿  \r\n", " \t\n"} {
+		payload, err := json.Marshal(snippetRequest{Title: "样例", Content: content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, path, bytes.NewReader(payload))
+		req.AddCookie(cookie)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if content == " \t\n" {
+			if res.Code != 400 {
+				t.Fatalf("blank content: got %d", res.Code)
+			}
+			continue
+		}
+		var asset domain.Asset
+		if err := json.Unmarshal(res.Body.Bytes(), &asset); err != nil {
+			t.Fatal(err)
+		}
+		if asset.TextContent != content || asset.SizeBytes != int64(len(content)) {
+			t.Errorf("%s: text=%q size=%d", method, asset.TextContent, asset.SizeBytes)
+		}
+		path = "/api/v1/assets/" + asset.ID
+		download := httptest.NewRecorder()
+		router.ServeHTTP(download, httptest.NewRequest(stdhttp.MethodGet, path+"/content", nil))
+		if download.Code != 200 || download.Body.String() != content {
+			t.Errorf("%s: downloaded %q, status %d", method, download.Body.String(), download.Code)
+		}
+		method = stdhttp.MethodPatch
+	}
+}
+
 // TestUpdateRequiresTitle 验证缺少标题的编辑不会修改记录，并保留显式空标题的默认名行为。
 func TestUpdateRequiresTitle(t *testing.T) {
 	router := newTestRouter(t)

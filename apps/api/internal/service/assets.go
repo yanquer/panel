@@ -101,14 +101,12 @@ func (r UploadReader) Read(reader io.Reader) ([]byte, error) {
 
 // CreateSnippet 创建文字便签并把内容存入统一对象存储。
 func (s AssetService) CreateSnippet(ctx context.Context, input CreateSnippetInput) (domain.Asset, error) {
-	content := strings.TrimSpace(input.Content)
-	if content == "" {
-		return domain.Asset{}, domain.ErrInvalidInput
+	payload, meta, err := snippetPayload(input.Content)
+	if err != nil {
+		return domain.Asset{}, err
 	}
-	payload := []byte(content)
-	meta := metadata.FromBytes("text/plain; charset=utf-8", payload)
 	asset := buildAsset(domain.AssetKindSnippet, cleanTitle(input.Title, "新便签"), "snippet.txt", "text/plain; charset=utf-8", payload, meta, s.driver, input.UploaderIP)
-	asset.TextContent = content
+	asset.TextContent = input.Content
 	return s.persist(ctx, asset, payload)
 }
 
@@ -226,13 +224,12 @@ func resolveAssetTitle(asset domain.Asset, raw string) string {
 	return cleanTitle(raw, fallback)
 }
 
-// snippetPayload 规范化便签正文并生成对应的元数据。
+// snippetPayload 校验便签正文并按原始字节生成元数据。
 func snippetPayload(content string) ([]byte, metadata.Result, error) {
-	trimmed := strings.TrimSpace(content)
-	if trimmed == "" {
+	if strings.TrimSpace(content) == "" {
 		return nil, metadata.Result{}, domain.ErrInvalidInput
 	}
-	payload := []byte(trimmed)
+	payload := []byte(content)
 	return payload, metadata.FromBytes("text/plain; charset=utf-8", payload), nil
 }
 

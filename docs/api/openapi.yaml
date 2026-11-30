@@ -36,6 +36,7 @@ paths:
             schema:
               type: object
               required: [content]
+              description: content 保留首尾空白，纯空白正文无效。
               properties:
                 title:
                   type: string
@@ -196,7 +197,7 @@ components:
           type: string
         content:
           type: string
-          description: 仅文字便签允许传入该字段
+          description: 仅文字便签允许传入该字段。正文保留首尾空白，纯空白正文无效。
     Asset:
       type: object
       properties:
