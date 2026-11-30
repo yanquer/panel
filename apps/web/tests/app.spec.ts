@@ -341,6 +341,10 @@ async function installRoutes(page: Parameters<typeof test.beforeEach>[0]['page']
       removeAsset(assets, url.pathname.split('/').pop() ?? '');
       return route.fulfill(json({ ok: true }));
     }
+    // 仅测试服务上的固定文本样本走真实 HTTP，供浏览器处理字符集和附件头。
+    if (request.method() === 'GET' && url.hostname === '127.0.0.1' && /^\/api\/v1\/assets\/seed-text\/(content|preview)$/.test(url.pathname)) {
+      return route.continue();
+    }
     if (request.method() === 'GET' && url.pathname.endsWith('/preview')) {
       return route.fulfill(previewResponse(findAsset(assets, url)));
     }
@@ -418,7 +422,7 @@ function previewResponse(asset: Asset) {
   if (asset.kind === 'image') {
     return { status: 200, body: tinyPng, contentType: 'image/png' };
   }
-  return { status: 200, body: asset.id === 'seed-text' ? '请核对交接记录。' : asset.textContent ?? 'file', contentType: asset.mimeType };
+  return { status: 200, body: asset.textContent ?? 'file', contentType: asset.mimeType };
 }
 
 // json 构造 JSON 响应定义。

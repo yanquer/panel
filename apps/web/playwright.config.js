@@ -19,9 +19,9 @@ export default defineConfig({
         trace: 'on-first-retry',
     },
     webServer: {
-        command: 'pnpm exec vite --host 127.0.0.1 --port 4173',
+        command: 'pnpm exec vite --config tests/vite.fixture.ts --host 127.0.0.1 --port 4173 --strictPort',
         port: 4173,
-        reuseExistingServer: true,
+        reuseExistingServer: false,
         cwd: '.',
     },
     projects: [
