@@ -4,7 +4,6 @@ package http
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -249,14 +248,14 @@ func clientIP(r *stdhttp.Request) string {
 // setObjectHeaders 根据预览模式设置内容类型与下载头。
 func setObjectHeaders(w stdhttp.ResponseWriter, asset domain.Asset, previewMode bool) {
 	w.Header().Set("Content-Type", asset.MimeType)
+	disposition := "attachment"
 	if previewMode {
+		disposition = "inline"
 		if asset.PreviewKind == domain.PreviewKindText {
 			_, params, _ := mime.ParseMediaType(asset.MimeType)
 			w.Header().Set("Content-Type", mime.FormatMediaType("text/plain", params))
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 		}
-		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", service.DownloadName(asset)))
-		return
 	}
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", service.DownloadName(asset)))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": service.DownloadName(asset)}))
 }

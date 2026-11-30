@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"mime/multipart"
 	stdhttp "net/http"
 	"net/http/httptest"
@@ -313,6 +314,32 @@ func TestIncompleteObjectStream(t *testing.T) {
 			response.Body.Close()
 			if !errors.Is(err, io.ErrUnexpectedEOF) || n != 8192 || response.ContentLength != a.SizeBytes {
 				t.Errorf("%s: received=%d declared=%d err=%v", action, n, response.ContentLength, err)
+			}
+		}
+	}
+}
+
+// TestObjectFileNames 验证下载与预览文件名经标准 HTTP 参数解析后保留原文。
+func TestObjectFileNames(t *testing.T) {
+	for _, tc := range []struct {
+		asset domain.Asset
+		want  string
+	}{
+		{domain.Asset{Kind: domain.AssetKindSnippet, Title: "会议 摘要"}, "会议 摘要.txt"},
+		{domain.Asset{Kind: domain.AssetKindSnippet, Title: "事项.TXT"}, "事项.TXT"},
+		{domain.Asset{Kind: domain.AssetKindFile, OriginalName: "报价 \"A\".pdf"}, "报价 \"A\".pdf"},
+		{domain.Asset{Kind: domain.AssetKindFile, OriginalName: "table.csv"}, "table.csv"},
+	} {
+		for _, preview := range []bool{false, true} {
+			rec := httptest.NewRecorder()
+			setObjectHeaders(rec, tc.asset, preview)
+			disposition, params, err := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+			wantMode := "attachment"
+			if preview {
+				wantMode = "inline"
+			}
+			if err != nil || disposition != wantMode || params["filename"] != tc.want {
+				t.Errorf("want %s %q; got %s %q (%v)", wantMode, tc.want, disposition, params["filename"], err)
 			}
 		}
 	}

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -291,5 +290,5 @@ func titleWithExt(title string, ext string) string {
 	if strings.HasSuffix(strings.ToLower(base), ext) {
 		return base
 	}
-	return mime.QEncoding.Encode("utf-8", base) + ext
+	return base + ext
 }
