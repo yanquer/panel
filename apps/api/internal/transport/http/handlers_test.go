@@ -13,6 +13,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
+	"time"
 
 	"lan-share/api/internal/auth"
 	"lan-share/api/internal/domain"
@@ -46,6 +48,31 @@ func TestUnlockAndDelete(t *testing.T) {
 	if deleteResponse.Code != stdhttp.StatusOK {
 		t.Fatalf("expected ok, got %d", deleteResponse.Code)
 	}
+}
+
+// TestAdminSessionLifetime 使用虚拟时间核对管理操作和 Cookie 的有效期边界。
+func TestAdminSessionLifetime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		router := newTestRouter(t)
+		id := createSnippetThroughAPI(t, router)
+		session := unlockCookie(t, router)
+		if duration := session.Expires.Sub(time.Now()); duration != 12*time.Hour {
+			t.Fatalf("unexpected lifetime %v", duration)
+		}
+		for _, tc := range []struct {
+			wait time.Duration
+			want int
+		}{{12*time.Hour - time.Second, 200}, {time.Second, 401}} {
+			time.Sleep(tc.wait)
+			request := httptest.NewRequest("PATCH", "/api/v1/assets/"+id, bytes.NewBufferString(`{"title":"编辑"}`))
+			request.AddCookie(session)
+			out := httptest.NewRecorder()
+			router.ServeHTTP(out, request)
+			if out.Code != tc.want {
+				t.Errorf("at %v: got %d, want %d", time.Now(), out.Code, tc.want)
+			}
+		}
+	})
 }
 
 // TestUpdateAsset 验证编辑接口的鉴权、成功和非法输入场景。

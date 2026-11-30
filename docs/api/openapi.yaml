@@ -21,7 +21,7 @@ paths:
                   type: string
       responses:
         '200':
-          description: 解锁成功
+          description: 解锁成功，管理 Cookie 在 12 小时后到期。到期后编辑或删除需重新解锁。
           content:
             application/json:
               schema:

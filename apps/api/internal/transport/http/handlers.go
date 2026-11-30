@@ -208,7 +208,8 @@ func (h Handler) writeObject(w stdhttp.ResponseWriter, r *stdhttp.Request, previ
 
 // adminCookie 构造管理态 Cookie，供解锁成功后写回浏览器。
 func (h Handler) adminCookie() *stdhttp.Cookie {
-	return &stdhttp.Cookie{Name: auth.CookieName, Value: h.session.IssueToken(), Path: "/", HttpOnly: true, SameSite: stdhttp.SameSiteLaxMode, Expires: time.Now().Add(12 * time.Hour)}
+	expires := time.Now().Add(12 * time.Hour).Truncate(time.Second)
+	return &stdhttp.Cookie{Name: auth.CookieName, Value: h.session.IssueToken(expires), Path: "/", HttpOnly: true, SameSite: stdhttp.SameSiteLaxMode, Expires: expires}
 }
 
 // isAdmin 判断当前请求是否已经进入管理态。
