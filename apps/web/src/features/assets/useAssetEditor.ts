@@ -1,5 +1,5 @@
 // 资产编辑状态文件用于管理详情区草稿、脏状态和保存参数，解决列表状态与编辑状态耦合过深的问题。
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { Asset, UpdateAssetInput } from '../../api/types';
 
 interface AssetDraft {
@@ -19,33 +19,31 @@ interface UseAssetEditorResult {
 
 // useAssetEditor 管理当前选中资产的编辑草稿与保存载荷。
 export function useAssetEditor(asset: Asset | null, onSave: (assetId: string, input: UpdateAssetInput) => Promise<Asset>): UseAssetEditorResult {
-  const baseDraft = useMemo(() => createDraft(asset), [asset]);
-  const [draft, setDraft] = useState<AssetDraft>(baseDraft);
-
-  useEffect(() => {
-    setDraft(baseDraft);
-  }, [baseDraft]);
-
-  const dirty = useMemo(() => hasDraftChanges(baseDraft, draft), [baseDraft, draft]);
+  const baseDraft = createDraft(asset);
+  const [changes, setChanges] = useState<Partial<AssetDraft>>({});
+  const draft = { title: changes.title ?? baseDraft.title, content: changes.content ?? baseDraft.content };
+  const dirty = hasDraftChanges(baseDraft, draft);
   const isSnippet = asset?.kind === 'snippet';
 
   const setTitle = useCallback((title: string) => {
-    setDraft((current) => ({ ...current, title }));
-  }, []);
+    setChanges(current => ({ ...current, title: title === baseDraft.title ? undefined : title }));
+  }, [baseDraft.title]);
 
   const setContent = useCallback((content: string) => {
-    setDraft((current) => ({ ...current, content }));
-  }, []);
+    setChanges(current => ({ ...current, content: content === baseDraft.content ? undefined : content }));
+  }, [baseDraft.content]);
 
   const reset = useCallback(() => {
-    setDraft(baseDraft);
-  }, [baseDraft]);
+    setChanges({});
+  }, []);
 
   const save = useCallback(async () => {
     if (!asset) {
       return null;
     }
-    return onSave(asset.id, createSaveInput(asset, draft));
+    const saved = await onSave(asset.id, createSaveInput(asset, draft));
+    setChanges({});
+    return saved;
   }, [asset, draft, onSave]);
 
   return { draft, dirty, isSnippet, reset, save, setContent, setTitle };
@@ -63,5 +61,5 @@ function hasDraftChanges(baseDraft: AssetDraft, draft: AssetDraft): boolean {
 
 // createSaveInput 把详情区草稿转换为编辑接口所需的请求体。
 function createSaveInput(asset: Asset, draft: AssetDraft): UpdateAssetInput {
-  return asset.kind === 'snippet' ? { title: draft.title, content: draft.content } : { title: draft.title };
+  return asset.kind === 'snippet' && draft.content !== (asset.textContent ?? '') ? { title: draft.title, content: draft.content } : { title: draft.title };
 }

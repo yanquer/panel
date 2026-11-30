@@ -152,6 +152,25 @@ test.each([401, 500])('删除请求返回 %i 时按服务端结果保留记录�
   expect(screen.getByRole('button', { name: status === 401 ? '打开管理面板' : '查看管理状态' })).toBeVisible();
 });
 
+// 同一资产刷新时保留标题草稿；只更改标题的保存不会重写正文。
+test('上传刷新后仍可保存便签标题草稿', async () => {
+  const user = userEvent.setup();
+  const mock = stubFetch(baseAssets);
+  renderApp();
+  await screen.findByRole('button', { name: /会议纪要/ });
+  await unlockAdmin(user);
+  const input = screen.getByPlaceholderText('输入共享标题');
+  fireEvent.change(input, { target: { value: '未提交标题' } });
+  await openQuickCreate(user);
+  await user.upload(screen.getByTestId('quick-create-file-input'), new File(['test'], '草稿附件.txt'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(input).toHaveValue('未提交标题');
+  fireEvent.click(screen.getByRole('button', { name: '保存更改' }));
+  await waitFor(() => expect(mock).toHaveBeenCalledWith('/api/v1/assets/snippet-1', expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ title: '未提交标题' }),
+  })));
+});
+
 // TestSnippetEditFlow 验证管理员可编辑便签标题和正文并同步更新列表与详情。
 async function TestSnippetEditFlow() {
   const user = userEvent.setup();

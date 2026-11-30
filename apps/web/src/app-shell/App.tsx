@@ -103,7 +103,7 @@ export function App(): JSX.Element {
             ) : <p className="notes-list__status muted">{listStatus}</p>}
             {workspace.items.length === 0 && !workspace.loading && !workspace.listError ? <EmptyState /> : <AssetGrid items={workspace.items} selectedId={workspace.selectedId} onCopy={workspace.copyAsset} onSelect={workspace.selectAsset} />}
           </section>
-          <AssetDetailPanel asset={workspace.selectedAsset} busy={workspace.busy} adminUnlocked={workspace.adminUnlocked} onCopy={workspace.copyAsset} onDelete={workspace.remove} onSave={workspace.saveAsset} />
+          <AssetDetailPanel key={workspace.selectedId} asset={workspace.selectedAsset} busy={workspace.busy} adminUnlocked={workspace.adminUnlocked} onCopy={workspace.copyAsset} onDelete={workspace.remove} onSave={workspace.saveAsset} />
         </main>
       </div>
       <FloatingNotice notice={workspace.notice} />

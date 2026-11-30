@@ -46,7 +46,7 @@ export function AssetDetailPanel({ asset, busy, adminUnlocked, onCopy, onDelete,
         <div className="status-pill">{adminUnlocked ? '管理模式已开启' : '当前为只读浏览'}</div>
       </div>
       <section className="detail__editor" aria-label="编辑区域">
-        <TitleField adminUnlocked={adminUnlocked} title={adminUnlocked ? editor.draft.title : asset.title} onChange={editor.setTitle} />
+        <TitleField busy={busy} adminUnlocked={adminUnlocked} title={adminUnlocked ? editor.draft.title : asset.title} onChange={editor.setTitle} />
         <p className="detail__summary">{assetMetaLine(asset)}</p>
         {!adminUnlocked ? <p className="detail__hint">解锁管理态后可编辑标题、便签正文和删除共享项。</p> : null}
       </section>
@@ -60,11 +60,11 @@ export function AssetDetailPanel({ asset, busy, adminUnlocked, onCopy, onDelete,
 }
 
 // TitleField 渲染标题的只读展示或管理员可编辑输入框。
-function TitleField({ adminUnlocked, title, onChange }: { adminUnlocked: boolean; title: string; onChange: (value: string) => void }): JSX.Element {
+function TitleField({ adminUnlocked, busy, title, onChange }: { adminUnlocked: boolean; busy: boolean; title: string; onChange: (value: string) => void }): JSX.Element {
   return adminUnlocked ? (
     <label className="detail__field">
       <span className="field-label">标题</span>
-      <input className="detail__title-input" value={title} onChange={(event) => onChange(event.target.value)} placeholder="输入共享标题" />
+      <input className="detail__title-input" disabled={busy} value={title} onChange={(event) => onChange(event.target.value)} placeholder="输入共享标题" />
     </label>
   ) : (
     <div className="detail__title-block">
