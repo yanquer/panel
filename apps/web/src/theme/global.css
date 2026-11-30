@@ -270,6 +270,7 @@ dd {
 }
 
 .notes-list__header {
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
@@ -372,7 +373,8 @@ dd {
 }
 
 .segmented button {
-  padding: 0.72rem 1rem;
+  padding: 0.72rem clamp(0.45rem, 2vw, 1rem);
+  white-space: nowrap;
   color: var(--text-secondary);
   background: transparent;
 }

@@ -78,6 +78,26 @@ test('键盘可独立选中、复制和下载共享项', async ({ page }) => {
   await expect(note).toHaveAttribute('data-active', 'true');
 });
 
+// 双列工作区的窄侧栏与单列断点均保持每个筛选标签完整。
+test('共享流筛选标签单行可读且能切换', async ({ page }) => {
+  await page.goto('/');
+  for (const width of [1440, 1261, 1260, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const tabs = page.getByRole('tablist', { name: '资产过滤' });
+    const rects = await tabs.getByRole('tab').evaluateAll(buttons => buttons.map(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return Array.from(range.getClientRects()).filter(rect => rect.width > 0).map(rect => rect.top);
+    }));
+    for (const tops of rects) expect(new Set(tops).size, `标签在 ${width}px 下换行`).toBe(1);
+    const bounds = await tabs.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    await page.getByRole('tab', { name: '图片' }).click();
+    await expect(page.getByRole('button', { name: /窗边照片/ })).toBeVisible();
+    await page.getByRole('tab', { name: '全部' }).click();
+  }
+});
+
 // 桌面端覆盖便签复制按钮与顶部提示。
 test('桌面端文字资产支持复制并显示顶部提示', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
