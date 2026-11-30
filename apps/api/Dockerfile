@@ -9,7 +9,11 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/lan-share-api ./cmd/server
+ARG TARGETARCH
+# 构建阶段与运行阶段使用同一目标平台，导出前核对实际二进制中的架构。
+RUN CGO_ENABLED=0 go build -o /bin/lan-share-api ./cmd/server && \
+    go version -m /bin/lan-share-api | awk -v expected="${TARGETARCH:-$(go env GOARCH)}" \
+      '$1 == "build" && $2 == "GOARCH=" expected { ok = 1 } END { if (!ok) { print "API binary architecture mismatch: expected " expected > "/dev/stderr"; exit 1 } }'
 
 FROM gcr.io/distroless/base-debian12
 WORKDIR /app

@@ -14,6 +14,8 @@
 docker compose up --build
 ```
 
+API 镜像按 Docker 构建目标生成可执行文件，导出前校验目标架构。已验证 `linux/amd64` 和 `linux/arm64`。
+
 ## Go 依赖下载镜像
 - `api` 镜像构建默认使用两个 Go 模块镜像，并按优先顺序回退：
   - `GO_PROXY_PRIMARY=https://goproxy.cn`
