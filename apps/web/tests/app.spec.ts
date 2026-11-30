@@ -88,6 +88,32 @@ test('桌面端管理员可编辑便签并保存', async ({ page }, testInfo) =>
   await expect(page.getByPlaceholder('输入便签正文')).toHaveValue('新的便签正文');
 });
 
+// 会话失效时保留编辑草稿，重新解锁后由用户主动保存。
+test('保存被拒绝后可重新解锁并继续编辑', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+  let attempts = 0;
+  await page.route('**/api/v1/assets/seed-snippet', async route => {
+    if (route.request().method() === 'PATCH' && ++attempts === 1) {
+      return route.fulfill(json({ message: 'unauthorized' }, 401));
+    }
+    return route.fallback();
+  });
+  await page.goto('/');
+  await unlockAdmin(page);
+  await page.getByPlaceholder('输入便签正文').fill('保留这一稿');
+  await page.getByRole('button', { name: '保存更改' }).click();
+  await expect(page.getByRole('alert')).toContainText('重新解锁');
+  await unlockAdmin(page);
+  await expect(page.getByPlaceholder('输入便签正文')).toHaveValue('保留这一稿');
+  expect(attempts).toBe(1);
+  await page.getByRole('button', { name: '保存更改' }).click();
+  await expect(page.getByRole('button', { name: '保存更改' })).toBeDisabled();
+  await expect(page.getByText('共享项已更新。', { exact: true })).toBeVisible();
+  expect(attempts).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 // 桌面端覆盖快捷新建弹窗中的便签发布链路。
 test('桌面端快捷新建弹窗可创建便签', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');

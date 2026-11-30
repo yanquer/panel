@@ -1,7 +1,7 @@
 // 资产工作区状态文件用于管理列表加载、上传、筛选、选中与管理态交互，解决页面状态分散的问题。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Asset, AssetKind, UpdateAssetInput } from '../../api/types';
-import { createSnippet, deleteAsset, fetchAssets, unlockAdmin, updateAsset, uploadFile } from '../../api/client';
+import { ApiError, createSnippet, deleteAsset, fetchAssets, unlockAdmin, updateAsset, uploadFile } from '../../api/client';
 import { copyText } from '../../shared/lib/clipboard';
 import type { FeedbackNotice, FeedbackTone } from '../../shared/lib/feedback';
 
@@ -114,7 +114,7 @@ export function useAssetWorkspace() {
         return { ...current, items, selectedId: keepSelection(current.selectedId, items) };
       });
       await refresh();
-    });
+    }, true);
   }, [refresh]);
 
   // saveAsset 更新当前共享项的标题或便签正文，并同步回列表与详情区。
@@ -123,7 +123,7 @@ export function useAssetWorkspace() {
       const asset = await updateAsset(assetId, input);
       setState((current) => ({ ...current, items: replaceAsset(current.items, asset) }));
       return asset;
-    });
+    }, true);
   }, []);
 
   // copyAsset 复制文字资产内容并写入提示反馈。
@@ -140,15 +140,16 @@ export function useAssetWorkspace() {
   return { ...state, selectedAsset, refresh, copyAsset, dismissNotice, saveAsset, setFilter, selectAsset, submitSnippet, submitFiles, unlock, remove };
 
   // runBusyAction 统一处理忙碌状态、成功提示与失败提示。
-  async function runBusyAction<T>(successMessage: string, action: () => Promise<T>): Promise<T> {
+  async function runBusyAction<T>(successMessage: string, action: () => Promise<T>, requiresAdmin = false): Promise<T> {
     setState((current) => ({ ...current, busy: true, message: '正在处理，请稍候…' }));
     try {
       const result = await action();
       setState((current) => ({ ...current, busy: false, message: successMessage }));
       return result;
     } catch (error) {
-      const message = getErrorMessage(error);
-      setState((current) => ({ ...current, busy: false, message, notice: { tone: 'error', message } }));
+      const needsUnlock = requiresAdmin && error instanceof ApiError && error.status === 401;
+      const message = needsUnlock ? '管理授权无效，请重新解锁后再试。' : getErrorMessage(error);
+      setState(current => ({ ...current, adminUnlocked: current.adminUnlocked && !needsUnlock, busy: false, message, notice: { tone: 'error', message } }));
       throw error;
     }
   }

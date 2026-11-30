@@ -1,4 +1,5 @@
 // 管理解锁表单文件用于在弹窗中输入管理口令并进入管理态，解决顶部头像入口迁移后仍需安全解锁的问题。
+import { finishReportedAction } from '../../shared/lib/feedback';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -21,7 +22,7 @@ export function AdminUnlockForm({ busy, unlocked, onUnlock }: Props): JSX.Elemen
   // handleSubmit 拦截表单默认提交并转交解锁动作。
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    void submitUnlock();
+    finishReportedAction(submitUnlock());
   }
 
   return (

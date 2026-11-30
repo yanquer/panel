@@ -1,4 +1,5 @@
 // 文字编辑器文件用于快速创建便签共享项，解决临时文字内容在局域网中的即刻分发问题。
+import { finishReportedAction } from '../../shared/lib/feedback';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -22,7 +23,7 @@ export function SnippetComposer({ busy, onSubmit }: Props): JSX.Element {
   // handleSubmit 拦截表单默认提交并转交便签创建动作。
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    void submitSnippet();
+    finishReportedAction(submitSnippet());
   }
 
   return (

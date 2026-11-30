@@ -137,6 +137,20 @@ test('删除已确认而刷新失败时只重试读取', async () => {
   expect(mock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
 });
 
+// 删除请求只有收到鉴权拒绝才退出管理态，两种失败都保留共享项。
+test.each([401, 500])('删除请求返回 %i 时按服务端结果保留记录和管理入口', async (status: number) => {
+  const user = userEvent.setup();
+  const mock = stubFetch(baseAssets);
+  renderApp();
+  await screen.findByRole('button', { name: /会议纪要/ });
+  await unlockAdmin(user);
+  mock.mockResolvedValueOnce(jsonResponse({ message: '删除未完成' }, status));
+  fireEvent.click(screen.getByRole('button', { name: '删除', exact: true }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(status === 401 ? '重新解锁' : '删除未完成');
+  expect(screen.getByRole('button', { name: /会议纪要/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: status === 401 ? '打开管理面板' : '查看管理状态' })).toBeVisible();
+});
+
 // TestSnippetEditFlow 验证管理员可编辑便签标题和正文并同步更新列表与详情。
 async function TestSnippetEditFlow() {
   const user = userEvent.setup();

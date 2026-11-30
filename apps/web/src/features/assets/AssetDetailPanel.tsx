@@ -2,6 +2,7 @@
 import type { Asset, UpdateAssetInput } from '../../api/types';
 import { contentUrl, previewUrl } from '../../api/client';
 import { assetKindLabel, assetMetaLine, formatBytes } from '../../shared/lib/format';
+import { finishReportedAction } from '../../shared/lib/feedback';
 import { useAssetEditor } from './useAssetEditor';
 
 interface Props {
@@ -45,7 +46,7 @@ export function AssetDetailPanel({ asset, busy, adminUnlocked, onCopy, onDelete,
         <div className="status-pill">{adminUnlocked ? '管理模式已开启' : '当前为只读浏览'}</div>
       </div>
       <section className="detail__editor" aria-label="编辑区域">
-        <TitleField adminUnlocked={adminUnlocked} title={editor.draft.title} onChange={editor.setTitle} />
+        <TitleField adminUnlocked={adminUnlocked} title={adminUnlocked ? editor.draft.title : asset.title} onChange={editor.setTitle} />
         <p className="detail__summary">{assetMetaLine(asset)}</p>
         {!adminUnlocked ? <p className="detail__hint">解锁管理态后可编辑标题、便签正文和删除共享项。</p> : null}
       </section>
@@ -111,8 +112,8 @@ function AdminActions({ asset, adminUnlocked, busy, dirty, isSnippet, onCopy, on
       <div className="detail__actions">
         <PrimaryReadAction asset={asset} onCopy={onCopy} />
         {adminUnlocked ? <button className="button" disabled={busy || !dirty} onClick={onReset}>取消修改</button> : null}
-        {adminUnlocked ? <button className="button button--primary" disabled={busy || !dirty} onClick={() => void onSave()}>保存更改</button> : null}
-        {adminUnlocked ? <button className="button button--danger" disabled={busy} onClick={() => void onDelete(asset.id)}>删除</button> : null}
+        {adminUnlocked ? <button className="button button--primary" disabled={busy || !dirty} onClick={() => finishReportedAction(onSave())}>保存更改</button> : null}
+        {adminUnlocked ? <button className="button button--danger" disabled={busy} onClick={() => finishReportedAction(onDelete(asset.id))}>删除</button> : null}
       </div>
     </section>
   );
