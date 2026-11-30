@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"mime"
+	"net"
 	stdhttp "net/http"
 	"strconv"
 	"strings"
@@ -238,7 +239,11 @@ func clientIP(r *stdhttp.Request) string {
 	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
 		return strings.Split(forwarded, ",")[0]
 	}
-	return strings.Split(r.RemoteAddr, ":")[0]
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 // setObjectHeaders 根据预览模式设置内容类型与下载头。

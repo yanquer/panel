@@ -176,6 +176,56 @@ func TestOptionsAllowsPatch(t *testing.T) {
 	}
 }
 
+// TestUploadSourceAddress 验证两种创建入口均保留完整 IPv6，并兼容 IPv4 与已有代理头。
+func TestUploadSourceAddress(t *testing.T) {
+	router := newTestRouter(t)
+	for _, tc := range []struct{ peer, forwarded, want string }{
+		{"[2001:db8::42]:1234", "", "2001:db8::42"},
+		{"192.0.2.3:1234", "", "192.0.2.3"},
+		{"[::1]:80", "2001:db8::3, 192.0.2.1", "2001:db8::3"},
+	} {
+		for _, kind := range []string{"snippets", "files"} {
+			var body bytes.Buffer
+			contentType := "application/json"
+			if kind == "files" {
+				writer := multipart.NewWriter(&body)
+				part, err := writer.CreateFormFile("file", "address.txt")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = io.WriteString(part, "test"); err != nil {
+					t.Fatal(err)
+				}
+				if err = writer.Close(); err != nil {
+					t.Fatal(err)
+				}
+				contentType = writer.FormDataContentType()
+			} else {
+				body.WriteString(`{"content":"test"}`)
+			}
+			req := httptest.NewRequest("POST", "/api/v1/assets/"+kind, &body)
+			req.RemoteAddr = tc.peer
+			req.Header.Set("X-Forwarded-For", tc.forwarded)
+			req.Header.Set("Content-Type", contentType)
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, req)
+			var a domain.Asset
+			if err := json.Unmarshal(res.Body.Bytes(), &a); err != nil {
+				t.Fatal(err)
+			}
+			if res.Code != 201 || a.UploaderIP != tc.want {
+				t.Errorf("%s peer=%q: %d source=%q", kind, tc.peer, res.Code, a.UploaderIP)
+			}
+			get := httptest.NewRecorder()
+			router.ServeHTTP(get, httptest.NewRequest("GET", "/api/v1/assets/"+a.ID, nil))
+			var stored domain.Asset
+			if err := json.Unmarshal(get.Body.Bytes(), &stored); err != nil || stored.UploaderIP != tc.want {
+				t.Errorf("stored source=%q err=%v", stored.UploaderIP, err)
+			}
+		}
+	}
+}
+
 // TestUploadAndList 验证文件上传后能在列表接口中查询到。
 func TestUploadAndList(t *testing.T) {
 	router := newTestRouter(t)
