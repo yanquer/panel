@@ -54,6 +54,7 @@ const baseAssets: Asset[] = [
 interface FetchStubOptions {
   uploadMessage?: string;
   uploadStatus?: number;
+  maxBytes?: number;
 }
 
 // TestAppThemeToggle 验证主题切换仍然可用。
@@ -230,18 +231,33 @@ test('快捷新建弹窗可拖拽上传文件并进入共享流', TestQuickCreat
 // TestQuickCreateUploadTooLargeFlow 验证上传超限时会显示错误提示并保留弹窗。
 async function TestQuickCreateUploadTooLargeFlow() {
   const user = userEvent.setup();
-  stubFetch(baseAssets, { uploadStatus: 413 });
+  stubFetch(baseAssets, { uploadStatus: 413, maxBytes: 8 * 1024 * 1024 });
   renderApp();
   await screen.findByRole('region', { name: '共享列表' });
   await openQuickCreate(user);
   const input = screen.getByTestId('quick-create-file-input');
   const file = new File(['oversize'], 'huge.zip', { type: 'application/zip' });
   await user.upload(input, file);
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('文件过大，单个文件不能超过 100 MiB。'));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('文件过大，单个文件不能超过 8 MiB。'));
   expect(screen.getByRole('dialog', { name: '快捷新建' })).toBeInTheDocument();
 }
 
 test('快捷新建上传超限时显示错误提示并保留弹窗', TestQuickCreateUploadTooLargeFlow);
+
+// 便签发布被代理以 413 拒绝时应提示文本过大，并保留输入。
+test('便签超限时保留草稿并显示请求内容限制', async () => {
+  const user = userEvent.setup();
+  const mock = stubFetch(baseAssets);
+  renderApp();
+  await screen.findByRole('button', { name: /会议纪要/ });
+  await openQuickCreate(user);
+  const editor = screen.getByPlaceholderText('输入将要共享的文字');
+  fireEvent.change(editor, { target: { value: '待发布内容' } });
+  mock.mockResolvedValueOnce(new Response('too large', { status: 413 }));
+  fireEvent.click(screen.getByRole('button', { name: '发布文字' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('请求内容过大');
+  expect(editor).toHaveValue('待发布内容');
+});
 
 // TestQuickCreateUploadServerFailureFlow 验证普通上传失败时会显示服务端错误提示并保留弹窗。
 async function TestQuickCreateUploadServerFailureFlow() {
@@ -362,7 +378,7 @@ function stubFetch(seedAssets: Asset[], options: FetchStubOptions = {}) {
     }
     if (url === '/api/v1/assets/files' && init?.method === 'POST') {
       if (options.uploadStatus) {
-        return jsonResponse({ message: options.uploadMessage ?? 'payload too large' }, options.uploadStatus);
+        return jsonResponse({ message: options.uploadMessage ?? 'payload too large', maxBytes: options.maxBytes }, options.uploadStatus);
       }
       const asset = createFileAsset(init.body);
       items.unshift(asset);

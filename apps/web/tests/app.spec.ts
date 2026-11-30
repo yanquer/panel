@@ -198,7 +198,7 @@ test('桌面端快捷新建上传超限会显示提示', async ({ page }, testIn
     mimeType: 'application/zip',
     buffer: Buffer.from('too large'),
   });
-  await expect(page.getByRole('alert')).toContainText('文件过大，单个文件不能超过 100 MiB。');
+  await expect(page.getByRole('alert')).toContainText('上传请求过大，请减小文件后重试。');
   await expect(page.getByRole('dialog', { name: '快捷新建' })).toBeVisible();
 });
 

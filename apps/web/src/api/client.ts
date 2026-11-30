@@ -2,7 +2,6 @@
 import type { Asset, AssetKind, AssetListResponse, UpdateAssetInput } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
-const UPLOAD_TOO_LARGE_MESSAGE = '文件过大，单个文件不能超过 100 MiB。';
 
 // ApiError 封装 API 状态码和错误文案，便于调用方展示明确失败原因。
 export class ApiError extends Error {
@@ -67,7 +66,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(0, '网络连接失败，请检查服务是否可用。');
   });
   if (!response.ok) {
-    throw new ApiError(response.status, await readError(response));
+    throw new ApiError(response.status, await readError(response, init.body instanceof FormData));
   }
   return response.json() as Promise<T>;
 }
@@ -94,11 +93,21 @@ function mergeHeaders(body: BodyInit | null | undefined, headers: HeadersInit | 
   return { 'Content-Type': 'application/json', ...(headers ?? {}) };
 }
 
+// formatUploadLimit 以能够精确表示上限的单位展示服务端字节数。
+function formatUploadLimit(bytes: number): string {
+  if (bytes % (1024 * 1024) === 0) return `${bytes / (1024 * 1024)} MiB`;
+  if (bytes % 1024 === 0) return `${bytes / 1024} KiB`;
+  return `${bytes} B`;
+}
+
 // readError 读取服务端错误文案并回退到通用提示。
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response, isUpload: boolean): Promise<string> {
+  const payload = (await response.json().catch(() => null)) as { message?: string; maxBytes?: number } | null;
   if (response.status === 413) {
-    return UPLOAD_TOO_LARGE_MESSAGE;
+    if (!isUpload) return '请求内容过大，请减少内容后重试。';
+    const bytes = payload?.maxBytes;
+    if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0) return '上传请求过大，请减小文件后重试。';
+    return `文件过大，单个文件不能超过 ${formatUploadLimit(bytes)}。`;
   }
-  const payload = (await response.json().catch(() => null)) as { message?: string } | null;
   return payload?.message ?? '请求失败，请稍后重试';
 }

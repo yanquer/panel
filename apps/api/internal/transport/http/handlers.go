@@ -96,9 +96,10 @@ func (h Handler) CreateFile(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if err != nil {
 		if errors.Is(err, domain.ErrPayloadTooLarge) {
 			log.Printf("upload rejected source=%s file=%q reason=file_too_large max_bytes=%d", sourceIP, header.Filename, h.uploadReader.MaxBytes())
-		} else {
-			log.Printf("upload read failed source=%s file=%q error=%v", sourceIP, header.Filename, err)
+			writeJSON(w, stdhttp.StatusRequestEntityTooLarge, errorBody{Message: err.Error(), MaxBytes: h.uploadReader.MaxBytes()})
+			return
 		}
+		log.Printf("upload read failed source=%s file=%q error=%v", sourceIP, header.Filename, err)
 		writeError(w, err)
 		return
 	}

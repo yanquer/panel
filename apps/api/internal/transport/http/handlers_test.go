@@ -305,7 +305,9 @@ func TestUploadTooLarge(t *testing.T) {
 		t.Fatalf("expected request entity too large, got %d", response.Code)
 	}
 	payload := errorBody{}
-	_ = json.Unmarshal(response.Body.Bytes(), &payload)
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || payload.MaxBytes != 4 {
+		t.Fatalf("wrong effective upload limit: %s", response.Body)
+	}
 	if payload.Message != domain.ErrPayloadTooLarge.Error() {
 		t.Fatalf("unexpected error message: %s", payload.Message)
 	}

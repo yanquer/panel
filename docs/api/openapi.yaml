@@ -72,11 +72,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Asset'
         '413':
-          description: 上传文件超过服务允许的单文件大小
+          description: 单文件或 multipart 请求体超过限制。仅确认单文件超限时返回 maxBytes。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: payload too large
+                maxBytes: 104857600
   /assets:
     get:
       summary: 获取资产列表
@@ -201,6 +204,11 @@ components:
       properties:
         message:
           type: string
+          description: 错误说明。
+        maxBytes:
+          type: integer
+          format: int64
+          description: 当前单文件大小上限，单位为字节，仅确认文件超限时提供。
     UpdateAssetRequest:
       type: object
       required: [title]

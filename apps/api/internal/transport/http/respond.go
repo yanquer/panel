@@ -10,7 +10,8 @@ import (
 )
 
 type errorBody struct {
-	Message string `json:"message"`
+	Message  string `json:"message"`
+	MaxBytes int64  `json:"maxBytes,omitempty"`
 }
 
 // writeJSON 输出标准 JSON 响应体。
