@@ -324,6 +324,20 @@ async function TestSnippetCopyFailureFlow() {
 
 test('文字资产复制失败时会显示顶部错误提示', TestSnippetCopyFailureFlow);
 
+// 系统剪贴板与兼容命令同时被拒绝时，两个入口都应清理临时正文并保留键盘焦点。
+test.each(['复制', '复制内容'])('%s 回退抛错后清理隐藏文本框', async (name: string) => {
+  const user = userEvent.setup();
+  installClipboardMock().writeText.mockRejectedValueOnce(new Error('denied'));
+  installExecCommandMock(false).mockImplementationOnce(() => { throw new Error('unavailable'); });
+  stubFetch(baseAssets);
+  renderApp();
+  const button = await screen.findByRole('button', { name });
+  await user.click(button);
+  expect(await screen.findByRole('alert')).toHaveTextContent('复制失败');
+  expect(document.querySelector('textarea[readonly]')).toBeNull();
+  expect(button).toHaveFocus();
+});
+
 // TestImageRenameFlow 验证图片标题编辑后会同步影响列表与详情区。
 async function TestImageRenameFlow() {
   const user = userEvent.setup();

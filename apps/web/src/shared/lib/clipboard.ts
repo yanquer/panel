@@ -26,12 +26,16 @@ function copyTextWithTextarea(value: string): void {
   textarea.setAttribute('readonly', 'true');
   textarea.style.position = 'fixed';
   textarea.style.opacity = '0';
+  const previousFocus = document.activeElement;
   document.body.append(textarea);
-  textarea.select();
-  textarea.setSelectionRange(0, textarea.value.length);
-  const copied = document.execCommand('copy');
-  textarea.remove();
-  if (!copied) {
-    throw new Error('copy failed');
+  try {
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    if (!document.execCommand('copy')) throw new Error('copy failed');
+  } finally {
+    textarea.remove();
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true });
+    }
   }
 }
