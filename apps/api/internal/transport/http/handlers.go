@@ -9,6 +9,7 @@ import (
 	"log"
 	"mime"
 	stdhttp "net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -182,8 +183,26 @@ func (h Handler) writeObject(w stdhttp.ResponseWriter, r *stdhttp.Request, previ
 		return
 	}
 	defer result.Object.Body.Close()
+	expected := result.Asset.SizeBytes
+	if result.Object.Info.Size != expected {
+		log.Printf("asset stream failed id=%q preview=%t stage=size expected=%d stored=%d", result.Asset.ID, previewMode, expected, result.Object.Info.Size)
+		writeError(w, errors.New("stored object size mismatch"))
+		return
+	}
 	setObjectHeaders(w, result.Asset, previewMode)
-	_, _ = io.Copy(w, result.Object.Body)
+	w.Header().Set("Content-Length", strconv.FormatInt(expected, 10))
+	if r.Method == stdhttp.MethodHead {
+		return
+	}
+	written, err := io.Copy(w, result.Object.Body)
+	if err == nil && written != expected {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		log.Printf("asset stream failed id=%q preview=%t stage=copy expected=%d written=%d reason=%.320q", result.Asset.ID, previewMode, expected, written, err.Error())
+		// 响应可能已开始，交给 net/http 中断流，以便客户端识别不完整下载。
+		panic(stdhttp.ErrAbortHandler)
+	}
 }
 
 // adminCookie 构造管理态 Cookie，供解锁成功后写回浏览器。

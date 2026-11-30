@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/iotest"
 
 	"lan-share/api/internal/auth"
 	"lan-share/api/internal/domain"
@@ -229,6 +231,61 @@ func TestTextFilePreview(t *testing.T) {
 		if get.Code != 200 || get.Header().Get("Content-Type") != mimeType || get.Body.String() != content {
 			t.Errorf("%s: %d, %q, %q", path, get.Code, get.Header().Get("Content-Type"), get.Body)
 		}
+	}
+}
+
+// shortStreamStore 模拟存储返回完整对象信息，但底层读取在八千字节处中断。
+type shortStreamStore struct {
+	testStore
+	readErr error
+}
+
+// Get 提供能写出 HTTP 响应头的部分数据，用于校验真实客户端的下载结果。
+func (s shortStreamStore) Get(_ context.Context, key string) (storage.ObjectReader, error) {
+	r := io.MultiReader(bytes.NewReader(make([]byte, 8192)), iotest.ErrReader(s.readErr))
+	return storage.ObjectReader{Body: io.NopCloser(r), Info: storage.ObjectInfo{Key: key, Size: 16384}}, nil
+}
+
+// TestIncompleteObjectStream 验证预览与下载中途短读都不能被客户端视为正常结束。
+func TestIncompleteObjectStream(t *testing.T) {
+	for _, cause := range []error{io.EOF, io.ErrUnexpectedEOF} {
+		a := domain.Asset{ID: "sample", StoredKey: "test.bin", SizeBytes: 16384, Kind: domain.AssetKindFile, PreviewKind: domain.PreviewKindText, StorageDriver: domain.StorageDriverLocal}
+		repo := &testRepo{items: map[string]domain.Asset{a.ID: a}}
+		svc := service.NewAssetService(repo, &shortStreamStore{readErr: cause}, domain.StorageDriverLocal)
+		server := httptest.NewServer(NewRouter(NewHandler(svc, auth.NewSessionManager("test", "test"), 1024)))
+		t.Cleanup(server.Close)
+		for _, action := range []string{"preview", "content"} {
+			response, err := server.Client().Get(server.URL + "/api/v1/assets/sample/" + action)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+			if !errors.Is(err, io.ErrUnexpectedEOF) || n != 8192 || response.ContentLength != a.SizeBytes {
+				t.Errorf("%s: received=%d declared=%d err=%v", action, n, response.ContentLength, err)
+			}
+		}
+	}
+}
+
+// TestObjectLengthHeaders 验证完整对象的长度、HEAD 空正文和元数据不匹配的错误。
+func TestObjectLengthHeaders(t *testing.T) {
+	a := domain.Asset{ID: "length", StoredKey: "length.txt", Kind: domain.AssetKindFile, StorageDriver: domain.StorageDriverLocal, SizeBytes: 4}
+	repo := &testRepo{items: map[string]domain.Asset{a.ID: a}}
+	store := &testStore{items: map[string][]byte{a.StoredKey: []byte("test")}}
+	router := NewRouter(NewHandler(service.NewAssetService(repo, store, domain.StorageDriverLocal), auth.NewSessionManager("test", "test"), 1024))
+	for method, content := range map[string]string{"HEAD": "", "GET": "test"} {
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, httptest.NewRequest(method, "/api/v1/assets/length/content", nil))
+		if out.Code != 200 || out.Header().Get("Content-Length") != "4" || out.Body.String() != content {
+			t.Fatalf("%s: %d %q %q", method, out.Code, out.Header().Get("Content-Length"), out.Body.String())
+		}
+	}
+	store.items[a.StoredKey] = []byte("x")
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, httptest.NewRequest("GET", "/api/v1/assets/length/content", nil))
+	if out.Code != 500 || out.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("mismatch: %d %v", out.Code, out.Header())
 	}
 }
 

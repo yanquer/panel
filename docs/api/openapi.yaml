@@ -154,6 +154,9 @@ paths:
       responses:
         '200':
           description: 原始内容流
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/ObjectLength'
           content:
             application/octet-stream: {}
   /assets/{id}/preview:
@@ -164,6 +167,9 @@ paths:
       responses:
         '200':
           description: 预览内容流。文本文件以 text/plain 返回并保留原始正文。
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/ObjectLength'
           content:
             image/*: {}
             text/plain: {}
@@ -171,6 +177,12 @@ paths:
         '415':
           description: 当前文件不支持预览
 components:
+  headers:
+    ObjectLength:
+      description: 完整内容的字节数。传输提前结束时，本次读取不完整。
+      schema:
+        type: integer
+        format: int64
   parameters:
     AssetId:
       in: path
