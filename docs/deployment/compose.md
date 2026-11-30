@@ -36,6 +36,14 @@ docker compose up --build
 2. 保留 `api` 服务上的 `./data/local-storage:/data/local-storage` 挂载
 3. 可继续保留 MinIO 服务，也可以按需要手动停掉
 
+## 对象回收与故障恢复
+
+API 将待回收对象登记在 PostgreSQL 的 `asset_object_cleanup` 表中。创建和编辑使用新的对象键。数据库事务提交后，新内容才可见。删除记录和登记旧对象在同一事务中完成。既有便签可直接从已提交正文读取，既有文件沿用原对象键。
+
+后台任务随 API 启动并持续处理当前驱动的队列。空闲时每 15 秒检查一次，存储删除失败后至少等待 1 分钟重试。切换驱动时，旧驱动的回收项会保留，使用原存储目录或桶的 API 恢复后继续处理。部署此版本时先结束旧版写入实例，再启动新版。
+
+用 `docker compose logs api` 查看 `asset publish failed` 的资产、阶段及原因，或用 `object cleanup deferred` 定位待重试的对象。可按 `driver` 和 `retry_at` 查询回收积压。历史版本从未登记的孤立对象需单独核实归属。
+
 ## 局域网访问
 - Web：`http://<你的机器局域网IP>:4173`
 - API：默认不映射宿主机端口，由 `web` 同源代理 `/api`

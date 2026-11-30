@@ -297,7 +297,12 @@ func unlockCookie(t *testing.T, router stdhttp.Handler) *stdhttp.Cookie {
 }
 
 // Create 在内存仓储中保存资产记录。
-func (r *testRepo) Create(_ context.Context, asset domain.Asset) (domain.Asset, error) {
+func (r *testRepo) Create(_ context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	if write != nil {
+		if err := write(); err != nil {
+			return domain.Asset{}, err
+		}
+	}
 	r.items[asset.ID] = asset
 	return asset, nil
 }
@@ -323,7 +328,12 @@ func (r *testRepo) List(_ context.Context, filter domain.ListFilter) ([]domain.A
 }
 
 // Update 在内存仓储中覆盖指定资产记录。
-func (r *testRepo) Update(_ context.Context, asset domain.Asset) (domain.Asset, error) {
+func (r *testRepo) Update(_ context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	if write != nil {
+		if err := write(); err != nil {
+			return domain.Asset{}, err
+		}
+	}
 	if _, ok := r.items[asset.ID]; !ok {
 		return domain.Asset{}, domain.ErrAssetNotFound
 	}

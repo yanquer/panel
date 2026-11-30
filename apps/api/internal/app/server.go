@@ -22,6 +22,7 @@ import (
 type Server struct {
 	httpServer *stdhttp.Server
 	pool       *pgxpool.Pool
+	cleanup    func(context.Context)
 }
 
 // NewServer 按运行配置组装可启动的 HTTP 服务。
@@ -41,12 +42,20 @@ func NewServer(ctx context.Context, cfg config.Config) (*Server, error) {
 	assets := service.NewAssetService(repo, store, domain.StorageDriver(cfg.StorageDriver))
 	handler := httptransport.NewHandler(assets, auth.NewSessionManager(cfg.AdminPassword, cfg.AuthSecret), cfg.MaxUploadBytes)
 	router := httptransport.NewRouter(handler)
-	return &Server{httpServer: &stdhttp.Server{Addr: cfg.ListenAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}, pool: pool}, nil
+	return &Server{
+		httpServer: &stdhttp.Server{Addr: cfg.ListenAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second},
+		pool:       pool,
+		cleanup:    func(ctx context.Context) { repo.RunCleanup(ctx, domain.StorageDriver(cfg.StorageDriver), store.Delete) },
+	}, nil
 }
 
 // Start 启动 HTTP 服务监听。
 func (s *Server) Start() error {
 	log.Printf("api listening on %s", s.httpServer.Addr)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); s.cleanup(ctx) }()
+	defer func() { cancel(); <-done }()
 	return s.httpServer.ListenAndServe()
 }
 

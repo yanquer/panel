@@ -93,8 +93,8 @@ func TestUpdateSnippet(t *testing.T) {
 	if updated.Title != "新标题" || updated.TextContent != content {
 		t.Fatalf("unexpected updated asset: %+v", updated)
 	}
-	if string(store.items[asset.StoredKey]) != content {
-		t.Fatalf("unexpected stored payload: %s", string(store.items[asset.StoredKey]))
+	if updated.StoredKey == asset.StoredKey || string(store.items[updated.StoredKey]) != content {
+		t.Fatalf("unexpected stored payload: %s", string(store.items[updated.StoredKey]))
 	}
 }
 
@@ -159,7 +159,12 @@ func newTestService() AssetService {
 }
 
 // Create 在内存仓储中保存资产记录。
-func (r *memoryRepo) Create(_ context.Context, asset domain.Asset) (domain.Asset, error) {
+func (r *memoryRepo) Create(_ context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	if write != nil {
+		if err := write(); err != nil {
+			return domain.Asset{}, err
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.items[asset.ID] = asset
@@ -191,7 +196,12 @@ func (r *memoryRepo) List(_ context.Context, filter domain.ListFilter) ([]domain
 }
 
 // Update 在内存仓储中覆盖资产记录内容。
-func (r *memoryRepo) Update(_ context.Context, asset domain.Asset) (domain.Asset, error) {
+func (r *memoryRepo) Update(_ context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	if write != nil {
+		if err := write(); err != nil {
+			return domain.Asset{}, err
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.items[asset.ID]; !ok {

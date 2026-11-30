@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -29,9 +30,11 @@ func (r AssetRepository) EnsureSchema(ctx context.Context) error {
 }
 
 // Create 写入一条新的资产元数据记录。
-func (r AssetRepository) Create(ctx context.Context, asset domain.Asset) (domain.Asset, error) {
-	args := toArgs(asset)
-	_, err := r.pool.Exec(ctx, insertSQL, args...)
+func (r AssetRepository) Create(ctx context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	err := r.publish(ctx, asset, write, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, insertSQL, toArgs(asset)...)
+		return err
+	})
 	return asset, err
 }
 
@@ -54,26 +57,41 @@ func (r AssetRepository) List(ctx context.Context, filter domain.ListFilter) ([]
 }
 
 // Update 更新指定资产的可编辑元数据字段。
-func (r AssetRepository) Update(ctx context.Context, asset domain.Asset) (domain.Asset, error) {
-	result, err := r.pool.Exec(ctx, updateSQL, updateArgs(asset)...)
-	if err != nil {
-		return domain.Asset{}, err
+func (r AssetRepository) Update(ctx context.Context, asset domain.Asset, write func() error) (domain.Asset, error) {
+	if write == nil {
+		row := r.pool.QueryRow(ctx, "UPDATE assets SET title=$1 WHERE id=$2 RETURNING "+assetColumns, asset.Title, asset.ID)
+		current, err := scanAsset(row)
+		return current, mapNotFound(err)
 	}
-	if result.RowsAffected() == 0 {
-		return domain.Asset{}, domain.ErrAssetNotFound
-	}
-	return asset, nil
+	err := r.publish(ctx, asset, write, func(tx pgx.Tx) error {
+		var oldKey, oldDriver string
+		err := tx.QueryRow(ctx, "SELECT stored_key, storage_driver FROM assets WHERE id=$1 FOR UPDATE", asset.ID).Scan(&oldKey, &oldDriver)
+		if err != nil {
+			return mapNotFound(err)
+		}
+		if _, err = tx.Exec(ctx, updateSQL, updateArgs(asset)...); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, queueObjectSQL, oldDriver, oldKey)
+		return err
+	})
+	return asset, err
 }
 
 // Delete 删除指定资产记录。
 func (r AssetRepository) Delete(ctx context.Context, id string) error {
-	result, err := r.pool.Exec(ctx, "DELETE FROM assets WHERE id = $1", id)
+	result, err := r.pool.Exec(ctx, `WITH removed AS (
+		DELETE FROM assets WHERE id=$1 RETURNING storage_driver, stored_key
+	) INSERT INTO asset_object_cleanup (driver, object_key)
+	SELECT storage_driver, stored_key FROM removed`, id)
 	if err != nil {
+		log.Printf("asset delete failed id=%.64q stage=metadata reason=%.320q", id, err.Error())
 		return err
 	}
 	if result.RowsAffected() == 0 {
 		return domain.ErrAssetNotFound
 	}
+	log.Printf("asset removed id=%.64q stage=cleanup_queued", id)
 	return nil
 }
 
@@ -132,7 +150,7 @@ func toArgs(asset domain.Asset) []any {
 
 // updateArgs 把可编辑资产字段展开为 SQL 更新参数。
 func updateArgs(asset domain.Asset) []any {
-	return []any{asset.Title, asset.TextContent, asset.MimeType, asset.SizeBytes, asset.SHA256, asset.CharCount, asset.ID}
+	return []any{asset.Title, asset.TextContent, asset.MimeType, asset.SizeBytes, asset.SHA256, asset.CharCount, asset.ID, asset.StoredKey, asset.StorageDriver}
 }
 
 // mapNotFound 把无结果错误映射为统一业务错误。
@@ -143,10 +161,10 @@ func mapNotFound(err error) error {
 	return err
 }
 
-const selectBaseSQL = `
-SELECT id, kind, title, text_content, original_name, stored_key, mime_type, size_bytes, sha256,
-       preview_kind, width, height, char_count, storage_driver, uploader_ip, created_at
-FROM assets`
+const assetColumns = `id, kind, title, text_content, original_name, stored_key, mime_type, size_bytes, sha256,
+       preview_kind, width, height, char_count, storage_driver, uploader_ip, created_at`
+
+const selectBaseSQL = "SELECT " + assetColumns + " FROM assets"
 
 const insertSQL = `
 INSERT INTO assets (
@@ -164,7 +182,9 @@ SET title = $1,
     mime_type = $3,
     size_bytes = $4,
     sha256 = $5,
-    char_count = $6
+    char_count = $6,
+    stored_key = $8,
+    storage_driver = $9
 WHERE id = $7`
 
 var schemaSQL = strings.TrimSpace(fmt.Sprintf(`
@@ -186,5 +206,11 @@ CREATE TABLE IF NOT EXISTS assets (
   uploader_ip TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL
 );
+CREATE TABLE IF NOT EXISTS asset_object_cleanup (
+  driver TEXT NOT NULL, object_key TEXT NOT NULL,
+  retry_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (driver, object_key)
+);
+CREATE INDEX IF NOT EXISTS idx_asset_object_cleanup_due ON asset_object_cleanup (driver, retry_at);
 CREATE INDEX IF NOT EXISTS idx_assets_created_at ON assets (created_at DESC);
 `))

@@ -26,6 +26,15 @@ pnpm --dir apps/web test
 pnpm --dir apps/web test:e2e
 ```
 
+对象发布与回收的集成用例复用真实 PostgreSQL，可通过以下命令在独占测试实例上运行。端口仅连接本机回环地址。测试库名为 `panel_review`，测试用户为 `postgres`，密码为 `panel-review-only`。每个用例创建独立 schema 并在结束时删除。
+
+```bash
+cd apps/api
+go test -race ./internal/repository/postgres -args -panel-test-pg-port=<测试端口>
+```
+
+缺省对象驱动使用临时磁盘目录。验证 MinIO 时追加 `-panel-test-minio-port=<测试端口>`，使用独占、可销毁的测试服务，账号为 `review-local`，密码为 `review-local-only`，桶为 `panel-review`。用例覆盖数据库拒绝、写入中断、并发读取与编辑、删除及回收重试。
+
 ## 当前工作区形态
 - 首页采用顶部操作区 + 双列工作区：顶部是圆形工具按钮和状态信息，下方是共享流与内容画布
 - 共享流收敛为单一列表，不再维护卡片 / Finder / 大缩略 / 表格多视图切换

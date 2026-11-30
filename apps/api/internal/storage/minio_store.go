@@ -42,13 +42,10 @@ func (s MinioStore) Put(ctx context.Context, input PutInput) (ObjectInfo, error)
 
 // Get 打开 MinIO 中的对象读取流。
 func (s MinioStore) Get(ctx context.Context, key string) (ObjectReader, error) {
-	body, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	// 直接打开 GET 响应流，确保返回读取器时已经取得该版本；回收可与已有下载并行。
+	core := minio.Core{Client: s.client}
+	body, stat, _, err := core.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
-		return ObjectReader{}, err
-	}
-	stat, err := body.Stat()
-	if err != nil {
-		body.Close()
 		return ObjectReader{}, err
 	}
 	return ObjectReader{Body: body, Info: ObjectInfo{Key: key, ContentType: stat.ContentType, Size: stat.Size}}, nil

@@ -3,6 +3,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -31,8 +32,8 @@ func (s LocalStore) Put(_ context.Context, input PutInput) (ObjectInfo, error) {
 	if err != nil {
 		return ObjectInfo{}, err
 	}
-	defer file.Close()
 	written, err := io.Copy(file, input.Reader)
+	err = errors.Join(err, file.Close())
 	return ObjectInfo{Key: input.Key, ContentType: input.ContentType, Size: written}, err
 }
 
@@ -53,7 +54,11 @@ func (s LocalStore) Get(_ context.Context, key string) (ObjectReader, error) {
 
 // Delete 删除本地目录中的对象文件。
 func (s LocalStore) Delete(_ context.Context, key string) error {
-	return os.Remove(s.objectPath(key))
+	err := os.Remove(s.objectPath(key))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // Stat 读取本地对象的基本属性。

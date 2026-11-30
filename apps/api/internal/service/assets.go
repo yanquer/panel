@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -22,10 +23,10 @@ import (
 )
 
 type AssetRepository interface {
-	Create(ctx context.Context, asset domain.Asset) (domain.Asset, error)
+	Create(ctx context.Context, asset domain.Asset, write func() error) (domain.Asset, error)
 	GetByID(ctx context.Context, id string) (domain.Asset, error)
 	List(ctx context.Context, filter domain.ListFilter) ([]domain.Asset, error)
-	Update(ctx context.Context, asset domain.Asset) (domain.Asset, error)
+	Update(ctx context.Context, asset domain.Asset, write func() error) (domain.Asset, error)
 	Delete(ctx context.Context, id string) error
 }
 
@@ -141,8 +142,23 @@ func (s AssetService) OpenContent(ctx context.Context, id string, previewMode bo
 	if previewMode && asset.PreviewKind == domain.PreviewKindUnsupported {
 		return ContentResult{}, domain.ErrPreviewBlocked
 	}
+	// 便签正文已随元数据提交；读取同一快照也兼容历史版本的存储键。
+	if asset.Kind == domain.AssetKindSnippet && asset.TextContent != "" {
+		object := storage.ObjectReader{Body: io.NopCloser(strings.NewReader(asset.TextContent)), Info: storage.ObjectInfo{Key: asset.StoredKey, Size: int64(len(asset.TextContent)), ContentType: asset.MimeType}}
+		return ContentResult{Asset: asset, Object: object, Inline: previewMode, Preview: previewMode}, nil
+	}
+	if asset.StorageDriver != s.driver {
+		return ContentResult{}, fmt.Errorf("asset storage driver %q unavailable", asset.StorageDriver)
+	}
 	object, err := s.store.Get(ctx, asset.StoredKey)
-	return ContentResult{Asset: asset, Object: object, Inline: previewMode, Preview: previewMode}, err
+	if err != nil {
+		// 元数据读取与打开对象之间可能发生删除，复核记录以区分并发删除和存储故障。
+		if _, lookupErr := s.repo.GetByID(ctx, id); errors.Is(lookupErr, domain.ErrAssetNotFound) {
+			return ContentResult{}, lookupErr
+		}
+		return ContentResult{}, err
+	}
+	return ContentResult{Asset: asset, Object: object, Inline: previewMode, Preview: previewMode}, nil
 }
 
 // Update 更新资产标题，并在便签场景下同步更新正文与元数据。
@@ -153,7 +169,7 @@ func (s AssetService) Update(ctx context.Context, input UpdateAssetInput) (domai
 	}
 	asset.Title = resolveAssetTitle(asset, input.Title)
 	if input.Content == nil {
-		return s.repo.Update(ctx, asset)
+		return s.repo.Update(ctx, asset, nil)
 	}
 	if asset.Kind != domain.AssetKindSnippet {
 		return domain.Asset{}, domain.ErrInvalidInput
@@ -163,31 +179,30 @@ func (s AssetService) Update(ctx context.Context, input UpdateAssetInput) (domai
 		return domain.Asset{}, err
 	}
 	asset = applySnippetUpdate(asset, payload, meta)
-	if _, err = s.store.Put(ctx, storage.PutInput{Key: asset.StoredKey, ContentType: asset.MimeType, Reader: bytes.NewReader(payload), Size: int64(len(payload))}); err != nil {
-		return domain.Asset{}, err
-	}
-	return s.repo.Update(ctx, asset)
+	asset.StoredKey = storageKey(newID(), asset.OriginalName)
+	asset.StorageDriver = s.driver
+	return s.repo.Update(ctx, asset, s.writeObject(ctx, asset, payload))
 }
 
 // Delete 删除资产记录及其对应对象内容。
 func (s AssetService) Delete(ctx context.Context, id string) error {
-	asset, err := s.repo.GetByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err = s.store.Delete(ctx, asset.StoredKey); err != nil {
-		return err
-	}
 	return s.repo.Delete(ctx, id)
 }
 
 // persist 持久化对象内容与元数据记录。
 func (s AssetService) persist(ctx context.Context, asset domain.Asset, payload []byte) (domain.Asset, error) {
-	_, err := s.store.Put(ctx, storage.PutInput{Key: asset.StoredKey, ContentType: asset.MimeType, Reader: bytes.NewReader(payload), Size: int64(len(payload))})
-	if err != nil {
-		return domain.Asset{}, err
+	return s.repo.Create(ctx, asset, s.writeObject(ctx, asset, payload))
+}
+
+// writeObject 提供事务内的对象写入步骤；仓储登记待回收键后才开始上传。
+func (s AssetService) writeObject(ctx context.Context, asset domain.Asset, payload []byte) func() error {
+	return func() error {
+		info, err := s.store.Put(ctx, storage.PutInput{Key: asset.StoredKey, ContentType: asset.MimeType, Reader: bytes.NewReader(payload), Size: int64(len(payload))})
+		if err == nil && info.Size != int64(len(payload)) {
+			return io.ErrShortWrite
+		}
+		return err
 	}
-	return s.repo.Create(ctx, asset)
 }
 
 // buildAsset 构造统一的资产元数据模型。
