@@ -180,7 +180,7 @@ test('桌面端快捷新建弹窗可上传文件', async ({ page }, testInfo) =>
   await page.goto('/');
   await page.getByRole('button', { name: '打开快捷新建' }).click();
   const fileChooserPromise = page.waitForEvent('filechooser');
-  await page.getByText('轻点选择，或直接拖进来').click();
+  await page.getByTestId('quick-create-file-input').click();
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles({
     name: 'meeting-note.txt',
