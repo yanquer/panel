@@ -35,7 +35,7 @@ export function AdminUnlockForm({ busy, unlocked, onUnlock }: Props): JSX.Elemen
       <div className="status-pill">{unlocked ? '管理模式已开启' : '当前为匿名共享模式'}</div>
       <label className="detail__field">
         <span className="field-label">管理口令</span>
-        <input className="input" type="password" value={password} autoFocus onChange={(event) => setPassword(event.target.value)} placeholder="输入管理口令" />
+        <input className="input" type="password" value={password} data-dialog-autofocus onChange={(event) => setPassword(event.target.value)} placeholder="输入管理口令" />
       </label>
       <div className="unlock__actions">
         <button className="button button--primary" disabled={busy || unlocked || password.trim().length === 0} type="submit">

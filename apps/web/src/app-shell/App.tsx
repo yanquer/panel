@@ -1,5 +1,5 @@
 // 应用主页面文件用于组装顶部操作区与双列工作区，解决共享流、编辑区和快捷操作入口分散的问题。
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AssetDetailPanel } from '../features/assets/AssetDetailPanel';
 import { AssetGrid } from '../features/assets/AssetGrid';
 import { EmptyState } from '../features/assets/EmptyState';
@@ -26,6 +26,14 @@ const filterOptions = [
 export function App(): JSX.Element {
   const workspace = useAssetWorkspace();
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
+  const closeDialog = useCallback(() => setActiveDialog(null), []);
+
+  // openDialog 记录触发按钮的焦点，便于弹窗关闭时返回原操作位置。
+  function openDialog(name: Exclude<ActiveDialog, null>, trigger: HTMLButtonElement): void {
+    trigger.focus({ preventScroll: true });
+    setActiveDialog(name);
+  }
+
   const listStatus = workspace.loading ? '正在刷新共享流…' : workspace.items.length === 0 ? '共享流暂时为空' : `共享流中共有 ${workspace.items.length} 项`;
   const workspaceStatus = workspace.loading ? '共享流正在同步更新…' : workspace.message;
 
@@ -71,14 +79,14 @@ export function App(): JSX.Element {
             </div>
           </div>
           <div className="workspace-hero__toolbar" role="toolbar" aria-label="顶部操作">
-            <ToolbarIconButton label={workspace.adminUnlocked ? '查看管理状态' : '打开管理面板'} active={workspace.adminUnlocked} showDot={workspace.adminUnlocked} onClick={() => setActiveDialog('admin')}>
+            <ToolbarIconButton label={workspace.adminUnlocked ? '查看管理状态' : '打开管理面板'} active={workspace.adminUnlocked} showDot={workspace.adminUnlocked} onClick={event => openDialog('admin', event.currentTarget)}>
               <svg viewBox="0 0 24 24">
                 <path d="M12 12.2A4.1 4.1 0 1 0 12 4a4.1 4.1 0 0 0 0 8.2Z" />
                 <path d="M4.5 19.3a7.8 7.8 0 0 1 15 0" />
               </svg>
             </ToolbarIconButton>
             <ThemeToggle />
-            <ToolbarIconButton label="打开快捷新建" tone="accent" onClick={() => setActiveDialog('create')}>
+            <ToolbarIconButton label="打开快捷新建" tone="accent" onClick={event => openDialog('create', event.currentTarget)}>
               <svg viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14" />
               </svg>
@@ -107,10 +115,10 @@ export function App(): JSX.Element {
         </main>
       </div>
       <FloatingNotice notice={workspace.notice} />
-      <ModalShell open={activeDialog === 'admin'} onClose={() => setActiveDialog(null)} title="管理模式" description="输入管理口令后，可编辑标题、便签正文并删除共享项。">
+      <ModalShell open={activeDialog === 'admin'} onClose={closeDialog} title="管理模式" description="输入管理口令后，可编辑标题、便签正文并删除共享项。">
         <AdminUnlockForm busy={workspace.busy} unlocked={workspace.adminUnlocked} onUnlock={handleUnlock} />
       </ModalShell>
-      <ModalShell open={activeDialog === 'create'} onClose={() => setActiveDialog(null)} size="wide" title="快捷新建" description="可以直接写便签，也可以拖入图片或文件加入共享流。">
+      <ModalShell open={activeDialog === 'create'} onClose={closeDialog} size="wide" title="快捷新建" description="可以直接写便签，也可以拖入图片或文件加入共享流。">
         <QuickCreatePanel busy={workspace.busy} onSnippetSubmit={handleSnippetSubmit} onUpload={handleUpload} />
       </ModalShell>
     </div>

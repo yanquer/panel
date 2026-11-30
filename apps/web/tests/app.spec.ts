@@ -141,6 +141,28 @@ test('桌面端顶部操作区可打开管理与快捷新建弹窗', async ({ pa
   await expect(page.getByRole('dialog', { name: '管理模式' })).toBeVisible();
 });
 
+// 两种弹窗都应接管键盘焦点，关闭后返回各自的工具栏按钮。
+test('弹窗限制键盘焦点并在关闭后归还', async ({ page }) => {
+  await page.goto('/');
+  for (const [label, title] of [['打开快捷新建', '快捷新建'], ['打开管理面板', '管理模式']]) {
+    const opener = page.getByRole('button', { name: label });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: title });
+    await expect(dialog).toBeVisible();
+    if (title === '管理模式') await expect(dialog.getByPlaceholder('输入管理口令')).toBeFocused();
+    const first = dialog.getByRole('button', { name: '关闭弹窗' });
+    await first.focus();
+    await page.keyboard.press('Shift+Tab');
+    expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+});
+
 // 桌面端覆盖管理员编辑便签后的保存链路。
 test('桌面端管理员可编辑便签并保存', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
