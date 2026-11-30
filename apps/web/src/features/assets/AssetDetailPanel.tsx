@@ -88,8 +88,8 @@ function PreviewStage({ asset, adminUnlocked, busy, content, onChange }: { asset
   if (asset.previewKind === 'image') {
     return <div className="preview__image preview__image--stage"><img src={previewUrl(asset.id)} alt={asset.title} /></div>;
   }
-  if (asset.previewKind === 'pdf') {
-    return <div className="preview__image preview__image--stage"><iframe title={asset.title} src={previewUrl(asset.id)} /></div>;
+  if (asset.previewKind === 'pdf' || asset.previewKind === 'text') {
+    return <div className="preview__image preview__image--stage"><iframe title={asset.title} sandbox={asset.previewKind === 'text' ? '' : undefined} src={previewUrl(asset.id)} /></div>;
   }
   return (
     <div className="preview__fallback preview__fallback--stage">

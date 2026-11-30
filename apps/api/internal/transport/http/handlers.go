@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	stdhttp "net/http"
 	"strings"
 	"time"
@@ -224,6 +225,11 @@ func clientIP(r *stdhttp.Request) string {
 func setObjectHeaders(w stdhttp.ResponseWriter, asset domain.Asset, previewMode bool) {
 	w.Header().Set("Content-Type", asset.MimeType)
 	if previewMode {
+		if asset.PreviewKind == domain.PreviewKindText {
+			_, params, _ := mime.ParseMediaType(asset.MimeType)
+			w.Header().Set("Content-Type", mime.FormatMediaType("text/plain", params))
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+		}
 		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", service.DownloadName(asset)))
 		return
 	}

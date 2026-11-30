@@ -196,6 +196,42 @@ func TestUploadAndList(t *testing.T) {
 	}
 }
 
+// TestTextFilePreview 验证带标记的文本按原文预览，下载仍保留原始类型和字节。
+func TestTextFilePreview(t *testing.T) {
+	router := newTestRouter(t)
+	content := "<html><p>交接记录</p></html>"
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "note.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(part, content); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(stdhttp.MethodPost, "/api/v1/assets/files", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	var asset domain.Asset
+	if err := json.Unmarshal(res.Body.Bytes(), &asset); err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != 201 || asset.PreviewKind != domain.PreviewKindText {
+		t.Fatalf("upload: %d, %s", res.Code, res.Body)
+	}
+	for path, mimeType := range map[string]string{"preview": "text/plain; charset=utf-8", "content": asset.MimeType} {
+		get := httptest.NewRecorder()
+		router.ServeHTTP(get, httptest.NewRequest(stdhttp.MethodGet, "/api/v1/assets/"+asset.ID+"/"+path, nil))
+		if get.Code != 200 || get.Header().Get("Content-Type") != mimeType || get.Body.String() != content {
+			t.Errorf("%s: %d, %q, %q", path, get.Code, get.Header().Get("Content-Type"), get.Body)
+		}
+	}
+}
+
 // TestUploadTooLarge 验证超过单文件上限的上传会返回 413。
 func TestUploadTooLarge(t *testing.T) {
 	router := newTestRouterWithMaxUploadBytes(t, 4)

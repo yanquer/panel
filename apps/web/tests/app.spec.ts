@@ -37,6 +37,20 @@ test('桌面端可过滤列表并查看图片内容画布', async ({ page }, tes
   await expect(page.getByRole('region', { name: '内容画布' }).locator('img[alt="窗边照片"]')).toBeVisible();
 });
 
+// 文本文件应能在现有内容画布中阅读，并保留原文件下载入口。
+test('文件筛选可预览纯文本并下载原件', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: '文件', exact: true }).click();
+  await page.getByRole('button', { name: /交接说明/ }).click();
+  const canvas = page.getByRole('region', { name: '内容画布' });
+  await expect(canvas.frameLocator('iframe').locator('body')).toContainText('请核对交接记录。');
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('link', { name: '下载内容', exact: true }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe('交接说明.txt');
+  expect(await download.failure()).toBeNull();
+});
+
 // 桌面端覆盖便签复制按钮与顶部提示。
 test('桌面端文字资产支持复制并显示顶部提示', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
@@ -234,7 +248,8 @@ async function installRoutes(page: Parameters<typeof test.beforeEach>[0]['page']
       return route.fulfill(previewResponse(findAsset(assets, url)));
     }
     if (request.method() === 'GET' && url.pathname.endsWith('/content')) {
-      return route.fulfill(previewResponse(findAsset(assets, url)));
+      const asset = findAsset(assets, url);
+      return route.fulfill({ ...previewResponse(asset), headers: { 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(asset.originalName) } });
     }
     return route.fulfill(json({}, 404));
   });
@@ -244,6 +259,7 @@ async function installRoutes(page: Parameters<typeof test.beforeEach>[0]['page']
 function seedAssets(): Asset[] {
   return [
     { id: 'seed-snippet', kind: 'snippet', title: '欢迎便签', textContent: '拖一张图片，或写下一段文字。', originalName: 'snippet.txt', mimeType: 'text/plain', sizeBytes: 32, sha256: 'hash-snippet', previewKind: 'text', charCount: 14, storageDriver: 'local', uploaderIp: '192.168.1.21', createdAt: '2026-04-17T10:10:00.000Z' },
+    { id: 'seed-text', kind: 'file', title: '交接说明.txt', originalName: '交接说明.txt', mimeType: 'text/plain; charset=utf-8', sizeBytes: 27, sha256: 'hash-text', previewKind: 'text', storageDriver: 'local', uploaderIp: '192.168.1.20', createdAt: '2026-04-17T10:05:00Z' },
     { id: 'seed-image', kind: 'image', title: '窗边照片', originalName: 'window.png', mimeType: 'image/png', sizeBytes: 2048, sha256: 'hash-image', previewKind: 'image', width: 1440, height: 900, storageDriver: 'minio', uploaderIp: '192.168.1.20', createdAt: '2026-04-17T10:00:00.000Z' },
   ];
 }
@@ -305,7 +321,7 @@ function previewResponse(asset: Asset) {
   if (asset.kind === 'image') {
     return { status: 200, body: tinyPng, contentType: 'image/png' };
   }
-  return { status: 200, body: asset.textContent ?? 'file', contentType: asset.mimeType };
+  return { status: 200, body: asset.id === 'seed-text' ? '请核对交接记录。' : asset.textContent ?? 'file', contentType: asset.mimeType };
 }
 
 // json 构造 JSON 响应定义。

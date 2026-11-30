@@ -163,7 +163,7 @@ paths:
         - $ref: '#/components/parameters/AssetId'
       responses:
         '200':
-          description: 预览内容流
+          description: 预览内容流。文本文件以 text/plain 返回并保留原始正文。
           content:
             image/*: {}
             text/plain: {}
