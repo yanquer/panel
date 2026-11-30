@@ -98,6 +98,24 @@ test('共享流筛选标签单行可读且能切换', async ({ page }) => {
   }
 });
 
+// 长文件名不能把共享列表、详情栏或整页撑出视口。
+test('长文件名在列表和详情内换行', async ({ page }) => {
+  const title = 'release-2026-' + 'asset'.repeat(34) + '.txt';
+  const sample = seedAssets().find(asset => asset.id === 'seed-text')!;
+  await page.route('**/api/v1/assets', route => route.fulfill(json({ items: [{ ...sample, title, originalName: title }] })));
+  await page.goto('/');
+  for (const width of [1440, 1261, 1260, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = page.getByRole('button', { name: new RegExp(title) });
+    await row.click();
+    await expect(page.getByLabel('共享详情').getByRole('heading', { name: title })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const header = await row.getByRole('heading').boundingBox();
+    const bounds = await row.boundingBox();
+    expect(header!.x + header!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+  }
+});
+
 // 桌面端覆盖便签复制按钮与顶部提示。
 test('桌面端文字资产支持复制并显示顶部提示', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
