@@ -31,6 +31,7 @@ services:
         GO_SUMDB: ${GO_SUMDB:-sum.golang.google.cn}
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://lan_share:lan_share@postgres:5432/lan_share?sslmode=disable}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-104857600}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-minio}
       STORAGE_BUCKET: ${STORAGE_BUCKET:-lan-share}
       LOCAL_STORAGE_DIR: ${LOCAL_STORAGE_DIR:-/data/local-storage}

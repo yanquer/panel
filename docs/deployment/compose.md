@@ -52,7 +52,7 @@ API 将待回收对象登记在 PostgreSQL 的 `asset_object_cleanup` 表中。�
 ## 上传大小限制
 - 后端默认单文件上限为 `MAX_UPLOAD_BYTES=104857600`，也就是 `100 MiB`
 - Web 容器 Nginx 默认 `WEB_CLIENT_MAX_BODY_SIZE=110m`，用于给 multipart 请求边界预留空间
-- 调整上传上限时，需要同时调整这两个变量并重新构建 / 重启服务
+- 在 `.env` 设置这两个变量后执行 `docker compose up -d api web`，使容器采用新值。代理请求体上限需为 multipart 边界预留空间。
 
 ## 端口冲突处理
 - 如果宿主机 `4173` 已被占用，可在 `.env` 中覆盖：
